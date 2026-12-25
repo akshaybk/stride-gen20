@@ -26,6 +26,10 @@ function unpack(f) {
       steps: !!(p[1] & 1),
       heart: p[2] === 1,
       sleepSettings: !!(p[1] & 128),
+      oxygen: [3, 4].includes(p[3]),
+      pressure: [2, 4].includes(p[3]),
+      stress: !!(p[25] & 128),
+      hrv: !!(p[41] & 64),
     };
   if (g === 4 && k === 0 && p.length >= 12) {
     const a = [long(p, 0), long(p, 4), long(p, 8)];
@@ -41,16 +45,30 @@ function unpack(f) {
     p[1] < 255
   )
     result.live = p[1];
+  if (g === 3 && k === 42 && p[0] === 2 && p[1] > 0 && p[1] <= 100)
+    result.liveOxygen = p[1];
   const kind =
     g === 3
-      ? { 0: "pulse", 2: "oxygen", 50: "hrv" }[k]
+      ? {
+          0: "pulse",
+          1: "bp",
+          2: "oxygen",
+          3: "temperature",
+          7: "stress",
+          50: "hrv",
+        }[k]
       : g === 4
-        ? { 1: "hour", 2: "sleep" }[k]
+        ? { 1: "hour", 2: "sleep", 4: "night", 11: "workout", 16: "stage" }[k]
         : null;
   if (!kind) return result;
-  const n = word(p, 2),
-    width = kind === "hour" ? 12 : kind === "sleep" ? 4 : 8;
-  if (p.length !== 4 + n * width) throw Error("Unexpected history format");
+  const n =
+    kind === "stage" ? p[2] + p[3] : kind === "workout" ? 1 : word(p, 2);
+  const width = { hour: 12, sleep: 4, night: 10, stress: 3 }[kind] || 8;
+  const expected = kind === "stage" ? 4 + 5 * p[2] + 4 * p[3] : 4 + n * width;
+  if (kind === "workout" ? p.length < 29 : p.length !== expected) {
+    result.skipped = true;
+    return result;
+  }
   if (!n) return result;
   const packed = word(p, 0),
     y = 2000 + ((packed >> 9) & 63),
@@ -58,11 +76,39 @@ function unpack(f) {
     d = packed & 31;
   const date = new Date(Date.UTC(y, m - 1, d));
   if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d)
-    throw Error("Invalid band date");
+    return { ...result, skipped: true };
   const day = date.toISOString().slice(0, 10);
+  if (kind === "workout") {
+    const t = long(p, 2),
+      duration = long(p, 6);
+    if (duration > 0)
+      result.rows.push({
+        day,
+        kind,
+        t,
+        values: [duration, p[10], long(p, 25), long(p, 21), long(p, 17)],
+      });
+    return result;
+  }
+  let offset = 4;
   for (let j = 0; j < n; j++) {
     const i = 4 + j * width;
-    if (kind === "hour") {
+    if (kind === "stage") {
+      const start = word(p, offset),
+        end = word(p, offset + 2),
+        mode = j < p[2] ? p[offset + 4] : 10000;
+      offset += j < p[2] ? 5 : 4;
+      if (start < 1440 && end < 1440 && start !== end)
+        result.rows.push({ day, kind, t: start, values: [end, mode] });
+    } else if (kind === "night") {
+      const values = [2, 4, 6, 8].map((x) => word(p, i + x));
+      if (values[1] + values[2] + values[3] <= 1440)
+        result.rows.push({ day, kind, t: word(p, i), values });
+    } else if (kind === "stress") {
+      const t = word(p, i) * 60;
+      if (t < 86400 && p[i + 2] < 255)
+        result.rows.push({ day, kind, t, values: [p[i + 2]] });
+    } else if (kind === "hour") {
       const values = [long(p, i), long(p, i + 4), long(p, i + 8)];
       if (j < 24 && values.every((x, t) => x <= [240000, 192000, 4464000][t]))
         result.rows.push({ day, kind, t: j * 3600, values });
@@ -76,6 +122,27 @@ function unpack(f) {
     else {
       const t = long(p, i),
         value = p[i + 7];
+      if (kind === "bp") {
+        if (
+          t < 86400 &&
+          p[i + 6] >= 50 &&
+          p[i + 6] < 255 &&
+          value >= 30 &&
+          value <= 200
+        )
+          result.rows.push({ day, kind, t, values: [p[i + 6], value] });
+        continue;
+      }
+      if (kind === "temperature") {
+        if (t < 86400 && p[i + 6] > 0 && p[i + 6] < 128 && value < 100)
+          result.rows.push({
+            day,
+            kind,
+            t,
+            values: [Number(p[i + 6] + "." + value)],
+          });
+        continue;
+      }
       if (
         t < 86400 &&
         value > 0 &&

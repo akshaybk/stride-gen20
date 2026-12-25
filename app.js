@@ -26,10 +26,18 @@ function save() {
 function get(d) {
   return (db.days[d] ??= { rows: {} });
 }
+let indexed = new Map();
 function records(d, kind) {
-  return Object.values(db.days[d]?.rows || {})
-    .filter((r) => r.kind === kind)
-    .sort((a, b) => a.t - b.t);
+  if (!indexed.has(d)) {
+    const groups = new Map();
+    for (const row of Object.values(db.days[d]?.rows || {})) {
+      if (!groups.has(row.kind)) groups.set(row.kind, []);
+      groups.get(row.kind).push(row);
+    }
+    for (const list of groups.values()) list.sort((a, b) => a.t - b.t);
+    indexed.set(d, groups);
+  }
+  return indexed.get(d).get(kind) || [];
 }
 function totals(d) {
   const hours = records(d, "hour"),
@@ -62,6 +70,7 @@ function bars(id, data, left, right) {
     "</span></div>";
 }
 function show(view) {
+  if (view === "rest") $("nightDate").value = selected;
   for (const b of document.querySelectorAll("nav button")) {
     const active = b.dataset.view === view;
     b.classList.toggle("on", active);
@@ -79,6 +88,9 @@ function choose(d) {
   show("home");
 }
 function render() {
+  indexed.clear();
+  document.body.classList.toggle("measuring", !!measuring);
+  document.body.classList.toggle("syncing", busy);
   const today = day(),
     a = totals(selected),
     pct = a ? Math.round((100 * a[0]) / db.goal) : null;
@@ -91,6 +103,7 @@ function render() {
   $("steps").textContent = a ? a[0].toLocaleString() : "—";
   $("goal").textContent = "of " + db.goal.toLocaleString() + " steps";
   $("pct").textContent = a ? pct + "% of goal" : "No readings";
+  $("arc").style.opacity = pct > 0 ? 1 : 0;
   $("arc").setAttribute("stroke-dasharray", Math.min(100, pct || 0) + " 100");
   $("distance").textContent = a
     ? (a[1] / (db.units === "km" ? 1000 : 1609.344)).toFixed(2) + " " + db.units
@@ -111,6 +124,8 @@ function render() {
       Math.max(...values) +
       " bpm"
     : "Wear the band snugly and keep still.";
+  const lo = Math.min(...values),
+    hi = Math.max(...values);
   $("spark").innerHTML =
     values.length > 1
       ? '<svg viewBox="0 0 300 50" preserveAspectRatio="none"><polyline fill="none" stroke="#e67560" stroke-width="2.5" points="' +
@@ -118,9 +133,7 @@ function render() {
           .map((v, i) =>
             [
               (300 * i) / (values.length - 1),
-              46 -
-                (42 * (v - Math.min(...values))) /
-                  Math.max(1, Math.max(...values) - Math.min(...values)),
+              46 - (42 * (v - lo)) / Math.max(1, hi - lo),
             ].join(","),
           )
           .join(" ") +
@@ -138,19 +151,7 @@ function render() {
     : "";
   const n = Number($("range").value),
     dates = Array.from({ length: n }, (_, i) => day(i + 1 - n));
-  const steps = dates.map((d) => totals(d)?.[0]),
-    valid = steps.filter((x) => x != null);
-  bars("week", steps, label(dates[0]), "Today");
-  $("summary").textContent = valid.length
-    ? Math.round(
-        valid.reduce((a, b) => a + b) / valid.length,
-      ).toLocaleString() +
-      " steps/day · " +
-      valid.filter((x) => x >= db.goal).length +
-      " goals met over " +
-      valid.length +
-      " recorded days"
-    : "No steps recorded in this period.";
+  insights(dates);
   $("history").replaceChildren();
   for (const d of Object.keys(db.days).sort().reverse()) {
     const r = db.days[d],
@@ -164,12 +165,22 @@ function render() {
       a && a[0].toLocaleString() + " steps",
       h.length ? h.length + " pulse readings" : "",
       o.length ? "SpO₂ " + o[o.length - 1].values[0] + "%" : "",
-      records(d, "sleep").length ? "Sleep (raw)" : "",
+      sleepData(d).total
+        ? durationText(sleepData(d).total) + " sleep"
+        : records(d, "sleep").length
+          ? "Raw sleep"
+          : "",
+      !a && !h.length && !o.length && Object.keys(r.rows).length
+        ? Object.keys(r.rows).length + " readings"
+        : "",
       r.note ? "Journal" : "",
     ]
       .filter(Boolean)
       .join(" · ");
-    row.onclick = () => choose(d);
+    row.onclick = () => {
+      choose(d);
+      window.scrollTo?.(0, 0);
+    };
     $("history").append(row);
   }
   if (!$("history").children.length)
@@ -187,6 +198,10 @@ function render() {
               heart: "heart rate",
               steps: "steps",
               sleepSettings: "sleep settings",
+              oxygen: "SpO₂",
+              pressure: "pressure estimates",
+              stress: "stress",
+              hrv: "HRV",
             })[k],
         )
         .join(", ")
@@ -195,9 +210,13 @@ function render() {
     ? "Last completed sync " + new Date(db.last).toLocaleString()
     : "No completed sync yet.";
   $("connect").textContent = tx ? "Disconnect" : "Connect GEN 20";
-  $("measure").textContent = measuring ? "Stop" : "Measure";
+  $("measure").textContent = measuring === 4 ? "Stop" : "Measure";
   $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
-  $("measure").disabled = busy || selected !== today || (!!tx && !ready);
+  $("measure").disabled =
+    busy ||
+    measuring === 6 ||
+    (measuring !== 4 && selected !== today) ||
+    (!!tx && !ready);
 }
 for (const b of document.querySelectorAll("nav button"))
   b.onclick = () => show(b.dataset.view);
@@ -237,10 +256,14 @@ $("erase").onclick = () => {
   }
 };
 $("export").onclick = () => {
-  const rows = ["date,type,seconds_or_index,value_1,value_2,value_3"];
+  const rows = [
+    "date,type,seconds_or_index,value_1,value_2,value_3,value_4,value_5",
+  ];
   for (const [d, r] of Object.entries(db.days)) {
     if (r.total)
-      rows.push([d, "steps_metres_millikcal", "", ...r.total].join(","));
+      rows.push(
+        [d, "steps_metres_millikcal", "", ...r.total, "", ""].join(","),
+      );
     for (const x of Object.values(r.rows))
       rows.push(
         [
@@ -248,7 +271,7 @@ $("export").onclick = () => {
           x.kind,
           x.t,
           ...x.values,
-          ...Array(3 - x.values.length).fill(""),
+          ...Array(5 - x.values.length).fill(""),
         ].join(","),
       );
     if (r.note)
@@ -269,6 +292,9 @@ let device,
   measuring = false,
   timeout,
   seen = 0,
+  followToday = false,
+  receivedDates = new Set(),
+  unknown = new Set(),
   chain = Promise.resolve(),
   generation = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -302,6 +328,7 @@ async function write(bytes) {
   return dest.writeValue(bytes.buffer);
 }
 function reset(message) {
+  if (busy) save();
   generation++;
   clearTimeout(timeout);
   ready = busy = measuring = false;
@@ -325,7 +352,7 @@ function fail(e) {
   reset(
     stage +
       " failed. " +
-      (detail ? String(detail).slice(0, 160) + " � " : "") +
+      (detail ? String(detail).slice(0, 160) + " · " : "") +
       hint,
   );
 }
@@ -340,16 +367,20 @@ async function sync(today = false) {
   if (!ready || busy || measuring) return;
   busy = true;
   seen = 0;
+  followToday = !today;
+  receivedDates.clear();
+  unknown.clear();
   statusMsg("Syncing… Keep this screen open.");
   watch();
   render();
   await write(command(1, today ? 1 : 0, 1));
 }
-async function measure() {
+async function measure(key = 4) {
   if (!ready) return statusMsg("Connect your GEN 20 before measuring.");
   if (busy) return;
   const start = !measuring;
-  measuring = start;
+  key = measuring || key;
+  measuring = start ? key : false;
   clearTimeout(timeout);
   render();
   statusMsg(
@@ -361,7 +392,7 @@ async function measure() {
     timeout = setTimeout(() => {
       if (measuring) measure().catch(fail);
     }, 45000);
-  await write(command(6, 4, start ? 1 : 0));
+  await write(command(6, key, start ? 1 : 0));
 }
 async function receive(f, token) {
   if (token !== generation) return;
@@ -373,16 +404,39 @@ async function receive(f, token) {
   if (f.v !== 4)
     throw Error("Unexpected protocol version. This app supports GEN 20 v4.");
   if (f.total) get(day()).total = f.total;
-  if (f.live) {
+  if (f.live || f.liveOxygen) {
     const now = new Date(),
       t = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-    f.rows.push({ kind: "pulse", day: day(), t, values: [f.live] });
+    f.rows.push({
+      kind: f.live ? "pulse" : "oxygen",
+      day: day(),
+      t,
+      values: [f.live || f.liveOxygen],
+    });
   }
-  for (const row of f.rows) get(row.day).rows[row.kind + "-" + row.t] = row;
+  if (f.rows[0]?.kind === "stage") {
+    const bucket = get(f.rows[0].day);
+    for (const k of Object.keys(bucket.rows))
+      if (k.startsWith("stage-")) delete bucket.rows[k];
+  }
+  for (const row of f.rows) {
+    get(row.day).rows[row.kind + "-" + row.t] = row;
+    receivedDates.add(row.day);
+  }
+  if (f.total) receivedDates.add(day());
+  if (
+    busy &&
+    (f.skipped ||
+      ([3, 4].includes(f.g) && !f.rows.length && !f.total && f.k !== 24))
+  )
+    unknown.add(f.g + "/" + f.k);
   seen += f.rows.length + Number(!!f.total);
   if (f.rows.length || f.total) {
-    save();
-    render();
+    indexed.clear();
+    if (!busy) {
+      save();
+      render();
+    }
   }
   await write(command(f.g, f.k, 0, f.v, 253));
   if (token !== generation) return;
@@ -394,17 +448,37 @@ async function receive(f, token) {
     await sleep(500);
     if (token === generation) await sync();
   } else if (f.g === 1 && f.k === 3 && busy) {
+    if (followToday) {
+      followToday = false;
+      statusMsg("History checked · Refreshing today…");
+      watch();
+      await sleep(120);
+      if (token === generation) await write(command(1, 1, 1));
+      return;
+    }
     busy = false;
     clearTimeout(timeout);
     db.last = Date.now();
-    statusMsg(
-      seen
-        ? "Sync complete · " + seen + " records received."
-        : "Sync complete · No records returned. Try Refresh today in My band.",
-    );
+    const days = [...receivedDates].sort();
+    db.report =
+      (seen
+        ? seen +
+          " readings received across " +
+          days.length +
+          " dates, " +
+          days[0] +
+          " to " +
+          days.at(-1) +
+          "."
+        : "No records returned. Earlier Podsfine readings may require import.") +
+      (unknown.size
+        ? " Empty or unrecognized packets: " + [...unknown].join(", ")
+        : "");
+    statusMsg("Sync complete · " + db.report);
     save();
     render();
   } else if (busy) watch();
+  if (f.liveOxygen) statusMsg("Latest SpO₂ estimate · " + f.liveOxygen + "%");
   if (f.live)
     statusMsg(
       "Latest reading: " +
@@ -504,10 +578,14 @@ $("connect").onclick = () => connect().catch(fail);
 $("sync").onclick = () => sync().catch(fail);
 $("todaySync").onclick = () => sync(true).catch(fail);
 $("measure").onclick = () => measure().catch(fail);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && busy) save();
+});
 window.addEventListener("pagehide", () => {
-  if (measuring) write(command(6, 4, 0)).catch(() => {});
+  if (measuring) write(command(6, measuring, 0)).catch(() => {});
   if (device) reset("Disconnected.");
 });
+setupInsights();
 choose(selected);
 statusMsg(
   navigator.bluetooth
