@@ -1,0 +1,24 @@
+name: Stride iOS
+on:
+  push:
+    branches: [ios]
+    paths: ['native/**', '*.js', 'index.html', 'style.css', 'stride.png']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile, package and inspect
+        run: bash native/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stride-iOS
+          path: build/Stride.ipa
+          if-no-files-found: error
+      - name: Simulator launch and integration checks
+        run: bash native/smoke.sh
