@@ -56,6 +56,8 @@ function unpack(f) {
       pressure: [2, 4].includes(p[3]),
       stress: !!(p[25] & 128),
       hrv: !!(p[41] & 64),
+      interval: !!(p[36] & 128),
+      sleepAuto: !!(p[39] & 2),
     };
   if (g === 4 && k === 0 && p.length >= 12) {
     const a = [long(p, 0), long(p, 4), long(p, 8)];
@@ -203,3 +205,34 @@ function stream(receive) {
 }
 if (typeof module !== "undefined")
   module.exports = { command, unpack, stream, clockCommand };
+
+function schedulePacket(key, enabled, start = 0, end = 1439, period = 30) {
+  if (![7, 11, 76].includes(key) || typeof enabled !== "boolean")
+    throw Error("Unknown schedule");
+  if (
+    ![start, end].every((x) => Number.isInteger(x) && x >= 0 && x < 1440) ||
+    start === end
+  )
+    throw Error("Choose two different times.");
+  if (key === 11 && ![10, 20, 30, 40, 50, 60].includes(period))
+    throw Error("Invalid interval");
+  const payload = [Number(enabled)];
+  if (key === 11) payload.push(0, period >> 8, period & 255);
+  if (key !== 76) payload.push(start >> 8, start & 255, end >> 8, end & 255);
+  const f = Uint8Array.of(
+    223,
+    0,
+    5 + payload.length,
+    0,
+    2,
+    4,
+    key,
+    0,
+    payload.length,
+    ...payload,
+  );
+  f[3] = f.reduce((a, b) => a + b, 0) & 255;
+  return f;
+}
+if (typeof module !== "undefined")
+  module.exports.schedulePacket = schedulePacket;

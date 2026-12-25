@@ -2,15 +2,16 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5ef"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css?v=4"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride"></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com/repos/akshaybk/stride-vault https://api.github.com/repos/akshaybk/stride-vault/; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css?v=5"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride"></head>
 <body><main>
 <header><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#173e36"/><path d="M7 21h7l4-11 5 20 4-11h6" fill="none" stroke="#d0fa77" stroke-width="3" stroke-linejoin="round"/></svg>Stride</strong><button id="connect">Connect GEN 20</button></header>
 <nav><button data-view="home" class="on">Overview</button><button data-view="rest">Sleep</button><button data-view="trends">History</button><button data-view="settings">My band</button></nav>
 <div id="status" role="status"></div>
 <a id="launch" hidden href="bluefy://open?url=https://akshaybk.github.io/stride-gen20/">Open in Bluefy ↗</a><section id="home">
 <div class="line"><h1 id="dayTitle">Today</h1><div class="dates"><button id="prev" aria-label="Previous day">‹</button><button id="dateLabel"></button><button id="next" aria-label="Next day">›</button></div></div>
-<div id="strip"></div><div class="grid">
+<div id="strip"></div><div class="quick"><button id="openAuto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Monitoring</button><button id="openVault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H6a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8h-2M12 21V11m-4 4 4-4 4 4"/></svg>Backups</button></div>
+<div class="grid">
 <article class="hero">
 <div class="line"><span class="tag">DAILY ACTIVITY</span><button id="goalEdit">Edit goal ↗</button></div>
 <div class="dial"><svg viewBox="0 0 260 260"><circle cx="130" cy="130" r="113" stroke="#3f6156"/><circle id="arc" cx="130" cy="130" r="113" pathLength="100" stroke="#d0fa77" stroke-linecap="round" stroke-dasharray="0 100"/><circle cx="130" cy="130" r="94" stroke="#769087" stroke-width="5" stroke-dasharray="1 8.84"/></svg><div><span id="pct"></span><b id="steps">—</b><span id="goal"></span></div></div>
@@ -22,18 +23,41 @@
 </div></div>
 <button class="moon" id="nightLink"><span>☾ &nbsp; Sleep analysis</span><b id="preview"></b></button>
 <article><div class="line"><h2>Daily readings</h2><button class="light" id="oxygenBtn" hidden>Check SpO₂</button></div><div id="metrics"></div><small>Band estimates for fitness only. No medical interpretation.</small></article>
-<article class="note"><div class="line"><h2>Daily journal</h2><button id="saveNote" class="light">Save note</button></div><textarea id="note" rows="2" maxlength="500" placeholder="How did you feel today?"></textarea></article>
+<article id="patterns"><h2>Weekly rhythm</h2><div id="weekly"></div></article><article class="note"><div class="line"><h2>Daily journal</h2><button id="saveNote" class="light">Save note</button></div><textarea id="note" rows="2" maxlength="500" placeholder="How did you feel today?"></textarea></article>
 </section>
 <section id="rest" hidden><div class="line"><h1>Sleep</h1><input type="date" id="nightDate" aria-label="Sleep date"></div>
 <article class="night"><span class="tag">TIME ASLEEP</span><div id="duration"></div><div id="timeline"></div><div id="legend"></div></article>
+<article><h2>Sleep goal</h2><div id="sleepProgress"></div><label>Target in hours<input id="sleepGoal" type="number" min="1" max="16" step="0.5" value="8"></label><button id="saveSleepGoal">Save goal</button></article>
 <article><h2>Seven nights</h2><div id="sleepWeek"></div><p id="sleepAvg"></p><div id="nights"></div></article>
 <article><h2>About these estimates</h2><p>Time asleep includes light, deep and REM sleep. Awake time and naps are separate. Wear the band overnight with sleep monitoring enabled and sync here before opening Podsfine.</p></article></section>
 <section id="trends" hidden><div class="line"><h1>History</h1><button id="pull">Sync history</button></div>
 <article><h2>Saved readings</h2><p id="coverage"></p><p>Wrong date? Use My band → Set band time. To correct a saved pulse, open its day and expand Heart rate under Daily readings.</p><details><summary>Import from Podsfine or Stride</summary><p>In Podsfine, look for a health export under Privacy. In Files, tap the ZIP to unpack it. Select the extracted health JSON files below, or a Stride backup. Only recognized readings are merged locally. Existing readings take priority.</p><input id="import" type="file" multiple><p id="importResult" role="status"></p></details></article><article><div class="line"><select id="metric" aria-label="Trend metric"><option value="steps">Steps</option><option value="distance">Distance</option><option value="energy">Energy</option><option value="pulse">Heart rate</option><option value="oxygen">SpO₂</option><option value="hrv">HRV</option><option value="stress">Stress</option><option value="temperature">Temperature</option><option value="sleep">Sleep</option></select><select id="range"><option value="7">7 days</option><option value="30">30 days</option></select></div><div id="week"></div><div id="summary"></div><div id="best"></div></article><article><h2>Daily readings</h2><p>Choose a day to open its overview.</p><input id="jump" type="date" aria-label="Open a date"><div id="history"></div></article></section>
 <section id="settings" hidden><h1>My band</h1><article><div class="line"><h2>GEN 20</h2><button id="sync" class="light">Sync history</button></div><p id="info"></p><p id="last"></p><p id="features"></p><button id="todaySync" class="light">Refresh today</button></article>
+<article class="vaultPanel" id="vaultPanel"><div class="line"><h2>☁ &nbsp; Encrypted backup</h2><span id="vaultBadge"></span></div>
+<p id="vaultLast"></p><p id="cloudStatus" role="status"></p>
+<div id="vaultForm"><details><summary>Set up GitHub access</summary>
+<p>Use a fine-grained token for <b>akshaybk/stride-vault</b> only. Select “Only select repositories”, choose stride-vault and grant Contents read and write. Keep other permissions off. Replace the token here when it expires.</p>
+<a href="https://github.com/settings/personal-access-tokens/new?name=Stride%20backup&amp;target_name=akshaybk&amp;contents=write" target="_blank" rel="noopener noreferrer">Create token on GitHub ↗</a></details>
+<label>GitHub token<input id="vaultToken" type="password" autocomplete="off" placeholder="New device or renewal"></label>
+<label>Backup passphrase<input id="vaultPass" type="password" autocomplete="off" placeholder="16+ characters"></label>
+<label>Repeat for first backup<input type="password" id="vaultRepeat" autocomplete="off" placeholder="First setup only"></label>
+<p>Keep your passphrase in a password manager. It cannot be recovered. Unlocking merges saved readings into this browser and automatically uploads encrypted changes to stride-vault, including your notes. Local data stays readable in this browser.</p>
+<button id="vaultOpen">Unlock &amp; back up</button> <button id="vaultForget" class="light">Forget token</button></div>
+<div id="vaultActions" hidden><button id="vaultNow">Back up now</button> <button id="vaultLock" class="light">Lock</button></div>
+<small>Unlock once per page session. Keep Stride open until the upload is confirmed. To restore on a new device, enter a fresh token and your original passphrase.</small></article>
+<article id="autoPanel"><h2>Band monitoring</h2><p id="autoHint"></p>
+<small>Choose a schedule, then apply it to your connected band. These controls show requested values, not a live readout. Set the band clock first.</small>
+<div class="setting"><h3>♥ &nbsp; Automatic heart rate</h3><label>All day<select id="period"><option value="0">Off</option><option value="10">Every 10 min</option><option value="20">Every 20 min</option><option value="30" selected>Every 30 min</option><option value="40">Every 40 min</option><option value="50">Every 50 min</option><option value="60">Every hour</option></select></label>
+<button id="applyPulse">Apply heart schedule</button><p id="pulseState"></p></div>
+<div class="setting"><h3>☾ &nbsp; Sleep monitoring</h3><label>Schedule<select id="sleepMode"><option value="1">On</option><option value="0">Off</option></select></label>
+<div class="line"><label>From<input type="time" id="fromSleep" value="22:00"></label><label>To<input type="time" id="toSleep" value="08:00"></label></div>
+<button id="applySleep">Apply sleep window</button><p id="windowState"></p></div>
+<div class="setting"><label>Sleep analysis<select id="analysisMode"><option value="1">On</option><option value="0">Off</option></select></label>
+<button id="applyAnalysis">Apply auto analysis</button><p id="analysisState"></p></div>
+<p role="status" id="autoNotice"></p></article>
 <article><h2>Band clock</h2><p id="clockStatus" role="status">Use your phone’s local date and time for new band readings. Previously saved times stay unchanged.</p><button id="setClock">Set band time</button></article>
 <article><h2>Home Screen</h2><p>In Shortcuts, create a shortcut with the URL below and the Open URLs action. Name it Stride. Open the shortcut menu and choose Add to Home Screen.</p><input id="shortcut" readonly aria-label="Bluefy shortcut URL" value="bluefy://open?url=https://akshaybk.github.io/stride-gen20/"><a href="stride.png">Save the Stride icon ↗</a></article>
 <article><h2>Preferences</h2><label>Daily step goal<input type="number" id="target" min="100" max="100000" step="100"></label><label>Distance<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label><button id="save">Save preferences</button></article>
-<article><h2>Your data</h2><p>Saved in this browser on this device. Clearing site data removes your records. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
+<article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
 <details><summary>Connection help &amp; accuracy</summary><p>On iPhone, open this HTTPS link in Bluefy. On Windows, use Chrome or Edge. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If the picker is empty, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
-<footer>Stride 4 · Local storage only</footer></main><script src="protocol.js?v=4"></script><script src="insights.js?v=4"></script><script src="app.js?v=4"></script></body></html>
+<footer>Stride 5 · Local data · Optional encrypted backup</footer></main><script src="protocol.js?v=5"></script><script src="insights.js?v=5"></script><script src="vault.js?v=5"></script><script src="monitor.js?v=5"></script><script src="app.js?v=5"></script></body></html>

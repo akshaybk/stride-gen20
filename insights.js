@@ -78,6 +78,7 @@ const metrics = {
   bp: ["Pressure", "band estimate"],
 };
 function sleepView() {
+  renderGoals();
   const d = $("nightDate").value || selected,
     s = sleepData(d);
   $("duration").textContent = durationText(s.total);
@@ -324,7 +325,7 @@ function mergeHistory(input, target) {
     Number.isFinite(+at(d)) &&
     day(0, at(d)) === d;
   const bucket = (d) => (target[d] ??= { rows: {} });
-  function add(d, kind, t, values) {
+  function add(d, kind, t, values, source) {
     const size = {
       pulse: 1,
       oxygen: 1,
@@ -367,6 +368,12 @@ function mergeHistory(input, target) {
       key = kind + "-" + t;
     if (!rows[key]) {
       rows[key] = { kind, t, day: d, values };
+      if (source?.source === "phone") rows[key].source = "phone";
+      if (
+        validDay(source?.original?.day) &&
+        Number.isInteger(source.original.t)
+      )
+        rows[key].original = { day: source.original.day, t: source.original.t };
       count++;
     }
   }
@@ -387,7 +394,7 @@ function mergeHistory(input, target) {
         count++;
       }
       for (const r of Object.values(x.rows || {}))
-        add(d, r.kind, r.t, r.values);
+        add(d, r.kind, r.t, r.values, r);
     }
     return count;
   }
@@ -478,6 +485,7 @@ function setupInsights() {
         JSON.stringify({ ...db, days: merged }),
       );
       db.days = merged;
+      vault.changed();
       out.textContent = "Imported " + n + " entries.";
       render();
     } catch (err) {
@@ -544,6 +552,7 @@ function editPulse(x) {
     return alert("Storage full. No changes made.");
   }
   db = next;
+  vault.changed();
   choose(d);
   statusMsg(
     "Pulse time updated. Original time: " +

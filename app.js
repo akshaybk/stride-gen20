@@ -19,6 +19,7 @@ const statusMsg = (text) => ($("status").textContent = text);
 function save() {
   try {
     localStorage.setItem("stride-v1", JSON.stringify(db));
+    vault.changed();
   } catch {
     statusMsg("Storage unavailable. Export your data before closing.");
   }
@@ -58,7 +59,9 @@ function bars(id, data, left, right) {
           (v ?? "No reading") +
           '" class="' +
           (v == null ? "missing" : v === max ? "top" : "") +
-          '" style="height:' +
+          '" style="--index:' +
+          i +
+          ";height:" +
           Math.max(3, ((v || 0) / max) * 100) +
           '%"></i>',
       )
@@ -74,6 +77,12 @@ function show(view) {
   for (const b of document.querySelectorAll("nav button")) {
     const active = b.dataset.view === view;
     b.classList.toggle("on", active);
+    b.setAttribute("aria-pressed", String(active));
+    if (active)
+      b.parentElement.style.setProperty(
+        "--tab",
+        Array.from(b.parentElement.children).indexOf(b) * 100 + "%",
+      );
     $(b.dataset.view).hidden = !active;
   }
   if (view === "settings") {
@@ -128,7 +137,7 @@ function render() {
     hi = Math.max(...values);
   $("spark").innerHTML =
     values.length > 1
-      ? '<svg viewBox="0 0 300 50" preserveAspectRatio="none"><polyline fill="none" stroke="#e67560" stroke-width="2.5" points="' +
+      ? '<svg viewBox="0 0 300 50" preserveAspectRatio="none"><polyline pathLength="1" fill="none" stroke="#e67560" stroke-width="2.5" points="' +
         values
           .map((v, i) =>
             [
@@ -202,6 +211,8 @@ function render() {
               pressure: "pressure estimates",
               stress: "stress",
               hrv: "HRV",
+              interval: "HR intervals",
+              sleepAuto: "automatic sleep analysis",
             })[k],
         )
         .join(", ")
@@ -210,6 +221,8 @@ function render() {
     ? "Last completed sync " + new Date(db.last).toLocaleString()
     : "No completed sync yet.";
   $("connect").textContent = tx ? "Disconnect" : "Connect GEN 20";
+  scheduleStatus();
+  renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
   $("measure").textContent = measuring === 4 ? "Stop" : "Measure";
   $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
@@ -220,7 +233,10 @@ function render() {
     (!!tx && !ready);
 }
 for (const b of document.querySelectorAll("nav button"))
-  b.onclick = () => show(b.dataset.view);
+  b.onclick = () => {
+    show(b.dataset.view);
+    if (window.scrollY > 80) $("status").scrollIntoView({ block: "center" });
+  };
 $("prev").onclick = () => choose(day(-1, at(selected)));
 $("next").onclick = () => choose(day(1, at(selected)));
 $("dateLabel").onclick = () => choose(day());
@@ -245,11 +261,15 @@ $("saveNote").onclick = () => {
 };
 $("erase").onclick = () => {
   if (tx) return statusMsg("Disconnect before clearing data.");
+  if (vault.working()) return statusMsg("Wait for the backup to finish first.");
   if (
     confirm(
       "Permanently clear all Stride readings, notes and preferences in this browser?",
     )
   ) {
+    vault.lock();
+    localStorage.removeItem("stride-vault-access-v1");
+    localStorage.removeItem("stride-vault-last");
     db = empty();
     localStorage.removeItem("stride-v1");
     choose(day());
@@ -367,6 +387,10 @@ async function write(bytes) {
   return dest.writeValue(bytes.buffer);
 }
 function reset(message) {
+  if (scheduleRequest) {
+    scheduleRequest = null;
+    $("autoNotice").textContent = "Disconnected before confirmation.";
+  }
   if (pendingClock) {
     pendingClock = null;
     $("clockStatus").textContent = "Disconnected before clock confirmation.";
@@ -440,6 +464,16 @@ async function measure(key = 4) {
 async function receive(f, token) {
   if (token !== generation) return;
   if (f.ack) {
+    if (f.g === 2 && Object.hasOwn(controls, f.k)) {
+      if (scheduleRequest?.key === f.k)
+        finishSchedule(
+          f.status === 0
+            ? "Band acknowledged the request. Check readings after your next sync."
+            : "Band did not accept this schedule.",
+          f.status === 0,
+        );
+      return;
+    }
     if (f.g === 2 && f.k === 8) {
       if (pendingClock)
         clockDone(
@@ -512,7 +546,13 @@ async function receive(f, token) {
     clearTimeout(timeout);
     await sleep(500);
     if (token === generation) await sync();
-  } else if (f.g === 1 && f.k === 3 && busy && !pendingClock) {
+  } else if (
+    f.g === 1 &&
+    f.k === 3 &&
+    busy &&
+    !scheduleRequest &&
+    !pendingClock
+  ) {
     if (followToday) {
       followToday = false;
       statusMsg("History checked · Refreshing today…");
@@ -544,7 +584,7 @@ async function receive(f, token) {
     statusMsg("Sync complete · " + db.report);
     save();
     render();
-  } else if (busy && !pendingClock) watch();
+  } else if (busy && !scheduleRequest && !pendingClock) watch();
   if (f.liveOxygen) statusMsg("Latest SpO₂ estimate · " + f.liveOxygen + "%");
   if (f.live)
     statusMsg(
@@ -654,6 +694,8 @@ window.addEventListener("pagehide", () => {
   if (device) reset("Disconnected.");
 });
 setupInsights();
+setupMonitoring();
+vault.setup();
 choose(selected);
 statusMsg(
   navigator.bluetooth
