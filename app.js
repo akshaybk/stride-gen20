@@ -13,12 +13,12 @@ const at = (d) => new Date(d + "T12:00:00"),
   label = (d) =>
     at(d).toLocaleDateString("en", { month: "short", day: "numeric" });
 const empty = () => ({ days: {}, goal: 8000, units: "km" });
-let db = JSON.parse(localStorage.getItem("stride-v1") || "null") || empty(),
+let db = JSON.parse(nativeStorage.getItem("stride-v1") || "null") || empty(),
   selected = day();
 const statusMsg = (text) => ($("status").textContent = text);
 function save() {
   try {
-    localStorage.setItem("stride-v1", JSON.stringify(db));
+    nativeStorage.setItem("stride-v1", JSON.stringify(db));
     vault.changed();
   } catch {
     statusMsg("Storage unavailable. Export your data before closing.");
@@ -228,14 +228,14 @@ function render() {
     : "No completed sync yet.";
   $("connect").textContent = tx
     ? "Disconnect"
-    : navigator.bluetooth
+    : window.strideInitial
       ? "Connect GEN 20"
       : "Sync options";
   renderTraining();
   scheduleStatus();
   renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
-  $("measure").hidden = !navigator.bluetooth;
+  $("measure").hidden = !window.strideInitial;
   $("measure").textContent = measuring === 4 ? "Stop" : "Measure";
   $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
   $("measure").disabled =
@@ -280,11 +280,11 @@ $("erase").onclick = () => {
     )
   ) {
     vault.lock();
-    localStorage.removeItem("stride-vault-access-v1");
-    localStorage.removeItem("stride-vault-last");
+    nativeStorage.removeItem("stride-vault-access-v1");
+    nativeStorage.removeItem("stride-vault-last");
     clearRoutes();
     db = empty();
-    localStorage.removeItem("stride-v1");
+    nativeStorage.removeItem("stride-v1");
     choose(day());
     statusMsg("Local records cleared.");
   }
@@ -312,12 +312,9 @@ $("export").onclick = () => {
       rows.push(d + ",note,,\"'" + r.note.replaceAll('"', '""') + '",,');
   }
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([rows.join("\r\n")], { type: "text/csv" }),
-  );
+  link.sourceBlob = new Blob([rows.join("\r\n")], { type: "text/csv" });
   link.download = "stride-" + day() + ".csv";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  nativeShare(link);
 };
 let pendingClock = null;
 function clockDone(message) {
@@ -418,7 +415,7 @@ function reset(message) {
   tx = null;
   const old = device;
   device = null;
-  if (old?.gatt?.connected) old.gatt.disconnect();
+  if (old) nativeCall("disconnect").catch(console.error);
   $("connect").disabled = false;
   statusMsg(message);
   render();
@@ -443,7 +440,7 @@ function watch() {
   clearTimeout(timeout);
   timeout = setTimeout(
     () => reset(stage + " timed out. Close Podsfine and reconnect."),
-    16000,
+    32000,
   );
 }
 async function sync(today = false) {
@@ -639,60 +636,14 @@ async function connect() {
     if (measuring) await measure();
     return reset("Disconnected. Your saved readings are still available.");
   }
-  if (!navigator.bluetooth) {
-    show("settings");
-    $("install").scrollIntoView({ block: "start" });
-    $("launch").hidden = false;
-    return statusMsg(
-      "Bluetooth unavailable here. Open this page in Bluefy on iPhone or Chrome on Windows.",
-    );
-  }
   $("connect").disabled = true;
-  statusMsg("Choose GEN 20 in the Bluetooth menu.");
+  statusMsg("Looking for GEN 20…");
   const token = ++generation;
-  stage = "Device picker";
-  legacy = false;
-  const band = await navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: [uuid("18ac"), uuid("180f")],
-  });
-  if (!band) throw Error("No band selected.");
-  device = band;
-  if (!/^GEN[ -]?20$/i.test((band.name || "").trim()))
-    throw Error("Select a GEN 20 band.");
-  band.addEventListener(
-    "gattserverdisconnected",
-    () => {
-      if (token === generation)
-        reset("Connection lost. Tap Connect to resume.");
-    },
-    { once: true },
-  );
-  statusMsg("Connecting to GEN 20…");
   stage = "Connecting to GEN 20";
+  legacy = false;
   watch();
-  const server = (await band.gatt.connect()) || band.gatt;
-  if (token !== generation) return;
-  stage = "Finding service 18AC";
-  const svc = await server.getPrimaryService(uuid("18ac"));
-  stage = "Finding notification channel 2AAC";
-  const rx = await svc.getCharacteristic(uuid("2aac"));
-  stage = "Finding write channel 2AAD";
-  const dest = await svc.getCharacteristic(uuid("2aad"));
-  if (token !== generation) return;
-  tx = dest;
-  stage = "Battery read";
-  try {
-    const battery = await server.getPrimaryService(uuid("180f"));
-    const data = await (
-      await battery.getCharacteristic(uuid("2a19"))
-    ).readValue();
-    if (data.getUint8(0) <= 100) db.battery = data.getUint8(0);
-  } catch {
-    delete db.battery;
-  }
-  if (token !== generation) return;
-  stage = "Enabling notifications";
+  device = {};
+  delete db.battery;
   const feed = stream((f) => {
     f.arrival = new Date();
     chain = chain
@@ -701,20 +652,11 @@ async function connect() {
         if (token === generation) fail(e);
       });
   });
-  rx.addEventListener("characteristicvaluechanged", (e) => {
-    if (token !== generation) return;
-    const v = e.target.value;
-    try {
-      feed(
-        v.buffer
-          ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
-          : new Uint8Array(v),
-      );
-    } catch (err) {
-      fail(err);
-    }
-  });
-  await rx.startNotifications();
+  device.feed = feed;
+  await nativeCall("connect");
+  if(token !== generation) return;
+  window.strideInitial.known = true;
+  tx = { writeValueWithoutResponse: bytes => nativeCall("write", {bytes:btoa(String.fromCharCode(...new Uint8Array(bytes)))}) };
   await sleep(1000);
   if (token !== generation) return;
   $("connect").disabled = false;
@@ -724,7 +666,7 @@ async function connect() {
   await write(command(0, 0, 0, 0));
   if (!ready && token === generation) stage = "Waiting for feature reply";
 }
-$("connect").onclick = () => connect().catch(fail);
+$("connect").onclick = () => { manualStop = !!tx; connect().catch(fail); };
 $("sync").onclick = () => sync().catch(fail);
 $("todaySync").onclick = () => sync(true).catch(fail);
 $("measure").onclick = () => measure().catch(fail);
@@ -741,7 +683,7 @@ setupMonitoring();
 vault.setup();
 choose(selected);
 statusMsg(
-  navigator.bluetooth
+  window.strideInitial
     ? "Connect your band to sync readings."
     : "Use Sync options to bring in readings from Bluefy.",
 );

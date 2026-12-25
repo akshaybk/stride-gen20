@@ -486,20 +486,17 @@ function setupInsights() {
   $("nightDate").onchange = sleepView;
   $("nightLink").onclick = () => show("rest");
   $("metric").onchange = render;
-  $("launch").hidden = !!navigator.bluetooth;
+  $("launch").hidden = !!window.strideInitial;
 
   $("pull").onclick = () => sync().catch(fail);
   $("oxygenBtn").onclick = () => measure(6).catch(fail);
   $("backup").onclick = () => {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ format: "stride-3", days: db.days })], {
+    a.sourceBlob = new Blob([JSON.stringify({ format: "stride-3", days: db.days })], {
         type: "application/json",
-      }),
-    );
+      });
     a.download = "stride-" + day() + ".json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    nativeShare(a);
   };
   $("import").onchange = async (e) => {
     const out = $("importResult");
@@ -519,7 +516,7 @@ function setupInsights() {
           "No new matching records. Check the export format or choose another file.";
         return;
       }
-      localStorage.setItem(
+      nativeStorage.setItem(
         "stride-v1",
         JSON.stringify({ ...db, days: merged }),
       );
@@ -586,7 +583,7 @@ function editPulse(x) {
     original: restored ? undefined : original,
   };
   try {
-    localStorage.setItem("stride-v1", JSON.stringify(next));
+    nativeStorage.setItem("stride-v1", JSON.stringify(next));
   } catch {
     return alert("Storage full. No changes made.");
   }

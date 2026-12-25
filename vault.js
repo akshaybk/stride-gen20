@@ -118,7 +118,7 @@ const vault = (() => {
     $("vaultForm").hidden = !!session;
     $("vaultActions").hidden = !session;
     $("vaultNow").disabled = writing;
-    const last = localStorage.getItem(lastKey);
+    const last = nativeStorage.getItem(lastKey);
     $("vaultLast").textContent = last
       ? "Last upload · " + new Date(Number(last)).toLocaleString()
       : "No upload confirmed on this device";
@@ -172,7 +172,7 @@ const vault = (() => {
       current.sha = result.content.sha;
       if (current !== session) return;
       prior = plain;
-      localStorage.setItem(lastKey, String(Date.now()));
+      nativeStorage.setItem(lastKey, String(Date.now()));
       message =
         "Encrypted backup saved. Leave this page unlocked for automatic updates.";
     } catch (e) {
@@ -207,8 +207,8 @@ const vault = (() => {
         throw Error("This browser does not support local encryption.");
       if (password.length < 16)
         throw Error("Use a passphrase of at least 16 characters.");
-      if (!token && localStorage.getItem(savedKey)) {
-        const env = JSON.parse(localStorage.getItem(savedKey));
+      if (!token && nativeStorage.getItem(savedKey)) {
+        const env = JSON.parse(nativeStorage.getItem(savedKey));
         token = await unseal(
           await derive(password, raw(env.salt)),
           env,
@@ -254,7 +254,7 @@ const vault = (() => {
           next.sleepGoal = remote.sleepGoal;
           next.corrections = remote.corrections || {};
         }
-        localStorage.setItem("stride-v1", JSON.stringify(next));
+        nativeStorage.setItem("stride-v1", JSON.stringify(next));
         db = next;
         if (!$("note").value) $("note").value = db.days[selected]?.note || "";
         $("sleepGoal").value = db.sleepGoal || 8;
@@ -262,7 +262,7 @@ const vault = (() => {
         $("units").value = db.units;
         render();
       }
-      localStorage.setItem(savedKey, wrapped);
+      nativeStorage.setItem(savedKey, wrapped);
       $("vaultPass").value =
         $("vaultRepeat").value =
         $("vaultToken").value =
@@ -284,7 +284,7 @@ const vault = (() => {
     $("vaultNow").onclick = upload;
     $("vaultLock").onclick = lock;
     $("vaultForget").onclick = () => {
-      localStorage.removeItem(savedKey);
+      nativeStorage.removeItem(savedKey);
       lock();
       announce("Saved token removed from this browser.");
     };
@@ -295,7 +295,7 @@ const vault = (() => {
       if (document.hidden && pending) upload();
     });
     announce(
-      localStorage.getItem(savedKey)
+      nativeStorage.getItem(savedKey)
         ? "Enter your passphrase to unlock this session."
         : "Set up encrypted backups or restore an existing one.",
     );

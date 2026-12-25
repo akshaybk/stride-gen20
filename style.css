@@ -1115,7 +1115,7 @@ summary {
     font-size: 11px;
   }
 }
-@media (display-mode: standalone) {
+@media (min-width: 0px) {
   body {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);

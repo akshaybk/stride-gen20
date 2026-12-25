@@ -3,13 +3,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5ef"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com/repos/akshaybk/stride-vault https://api.github.com/repos/akshaybk/stride-vault/; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css?v=6"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride"><link rel="manifest" href="manifest.webmanifest">
+<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"></head>
 <body><main>
 <header><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#173e36"/><path d="M7 21h7l4-11 5 20 4-11h6" fill="none" stroke="#d0fa77" stroke-width="3" stroke-linejoin="round"/></svg>Stride</strong><button id="connect">Connect GEN 20</button></header>
 <nav><button data-view="home" class="on">Today</button><button data-view="rest">Sleep</button><button data-view="train">Train</button><button data-view="trends">History</button><button data-view="settings">My band</button></nav>
 <div id="status" role="status"></div>
-<a id="launch" hidden href="bluefy://open?url=https://akshaybk.github.io/stride-gen20/">Open in Bluefy ↗</a><section id="home">
+<span hidden id="launch"></span><section id="home">
 <div class="line"><h1 id="dayTitle">Today</h1><div class="dates"><button id="prev" aria-label="Previous day">‹</button><button id="dateLabel"></button><button id="next" aria-label="Next day">›</button></div></div>
 <div id="strip"></div><div class="quick"><button id="openAuto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Monitoring</button><button id="openVault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H6a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8h-2M12 21V11m-4 4 4-4 4 4"/></svg>Backups</button></div>
 <div class="grid">
@@ -82,10 +82,12 @@
 <div class="setting" id="alarms"><h3>Band alarms</h3><button id="readAlarms" class="light">Load alarms</button><div id="alarmList"></div><p id="alarmStatus" role="status"></p></div>
 <p role="status" id="autoNotice"></p></article>
 <article><h2>Band clock</h2><p id="clockStatus" role="status">Use your phone’s local date and time for new band readings. Previously saved times stay unchanged.</p><button id="setClock">Set band time</button></article>
-<article id="install"><h2>Home Screen</h2><p id="appMode">Open Stride in Safari, tap Share → Add to Home Screen, enable Open as Web App and tap Add. Use that icon instead of the old Bluefy shortcut.</p>
-<p>The standalone app has separate storage. Sync your GEN 20 in Bluefy. To refresh here, import a Stride backup under History or unlock your encrypted backup in both places. Lock and unlock again to fetch changes.</p>
+<article id="install"><h2>On this iPhone</h2>
+<p><label><input type="checkbox" id="reconnect"> Reconnect when Stride opens</label></p>
+<p><label><input type="checkbox" id="reminder"> Daily sync reminder at 8 PM</label></p>
+<button id="forget" class="light">Forget GEN 20</button>
 <button id="bringData" class="light">Import history</button></article>
 <article><h2>Preferences</h2><label>Daily step goal<input type="number" id="target" min="100" max="100000" step="100"></label><label>Distance<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label><button id="save">Save preferences</button></article>
 <article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. GPS coordinates are separate and excluded from backups. Export GPX files in Train before clearing storage. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
-<details><summary>Connection help &amp; accuracy</summary><p>On iPhone, open this HTTPS link in Bluefy. On Windows, use Chrome or Edge. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If the picker is empty, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
-<footer>Stride 6 · Local data · Optional encrypted backup</footer></main><script src="protocol.js?v=6"></script><script src="insights.js?v=6"></script><script src="vault.js?v=6"></script><script src="monitor.js?v=6"></script><script src="workout.js?v=6"></script><script src="app.js?v=6"></script></body></html>
+<details><summary>Connection help &amp; accuracy</summary><p>Allow Bluetooth for Stride in iPhone Settings. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If scanning fails, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
+<footer>Stride 6 · Local data · Optional encrypted backup</footer></main><script src="bridge.js"></script><script src="protocol.js"></script><script src="insights.js"></script><script src="vault.js"></script><script src="monitor.js"></script><script src="workout.js"></script><script src="app.js"></script></body></html>

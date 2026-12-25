@@ -84,7 +84,7 @@ function drawPath(el, points) {
 }
 function keepDraft() {
   try {
-    localStorage.setItem(draftName, JSON.stringify(trip));
+    nativeStorage.setItem(draftName, JSON.stringify(trip));
   } catch {
     $("gpsStatus").textContent =
       "Storage full. Keep this screen open and export your route before closing.";
@@ -132,7 +132,7 @@ function receivePosition({ coords, timestamp }) {
   paintTrip();
 }
 function stopTracking() {
-  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  if (watchId != null) nativeGPS.clearWatch(watchId);
   watchId = null;
   anchor = null;
   clearInterval(tickId);
@@ -169,7 +169,7 @@ function toggleTrip() {
           "GPS unavailable. Timer continues. Check location permission.";
     };
     try {
-      watchId = navigator.geolocation.watchPosition(
+      watchId = nativeGPS.watchPosition(
         (p) => {
           if (trip === active) receivePosition(p);
         },
@@ -222,7 +222,7 @@ function finishTrip() {
   const key = "trip-" + t;
   if (trip.points.length) {
     try {
-      localStorage.setItem(
+      nativeStorage.setItem(
         "stride-route-" + d + "-" + t,
         JSON.stringify(trip.points),
       );
@@ -233,7 +233,7 @@ function finishTrip() {
   }
   get(d).rows[key] = row;
   save();
-  localStorage.removeItem(draftName);
+  nativeStorage.removeItem(draftName);
   trip = null;
   drawPath($("trail"), []);
   $("gpsStatus").textContent = "Session saved · " + label(d);
@@ -258,20 +258,17 @@ function exportRoute(d, points) {
     track +
     "</trkseg></trk></gpx>";
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([gpx], { type: "application/gpx+xml" }),
-  );
+  a.sourceBlob = new Blob([gpx], { type: "application/gpx+xml" });
   a.download = "stride-" + d + ".gpx";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  nativeShare(a);
 }
 function clearRoutes() {
   stopTracking();
   trip = null;
-  localStorage.removeItem(draftName);
+  nativeStorage.removeItem(draftName);
   drawPath($("trail"), []);
-  for (const k of Object.keys(localStorage))
-    if (k.startsWith("stride-route-")) localStorage.removeItem(k);
+  for (const k of Object.keys(nativeStorage))
+    if (k.startsWith("stride-route-")) nativeStorage.removeItem(k);
 }
 function renderTraining() {
   paintTrip();
@@ -306,17 +303,17 @@ function renderTraining() {
         (m ? " · " + rateText(mode, m, sec) : " · Timer only");
       item.append(info);
       const path = "stride-route-" + date + "-" + r.t;
-      if (localStorage.getItem(path)) {
+      if (nativeStorage.getItem(path)) {
         const route = document.createElement("div"),
           btn = document.createElement("button");
         item.ontoggle = () => {
           if (item.open)
-            drawPath(route, JSON.parse(localStorage.getItem(path) || "[]"));
+            drawPath(route, JSON.parse(nativeStorage.getItem(path) || "[]"));
         };
         btn.textContent = "Export GPX";
         btn.className = "light";
         btn.onclick = () =>
-          exportRoute(date, JSON.parse(localStorage.getItem(path)));
+          exportRoute(date, JSON.parse(nativeStorage.getItem(path)));
         item.append(route, btn);
       }
       list.append(item);
@@ -377,35 +374,17 @@ function setupTraining() {
     render();
     v.value = "";
   };
-  if (localStorage.getItem(draftName)) {
-    trip = JSON.parse(localStorage.getItem(draftName));
+  if (nativeStorage.getItem(draftName)) {
+    trip = JSON.parse(nativeStorage.getItem(draftName));
     trip.since = 0;
     sport = trip.mode;
     $("gps").checked = trip.gps;
     drawPath($("trail"), trip.points);
   }
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && trip?.since) {
-      pauseTrip();
-      $("gpsStatus").textContent =
-        "Paused when Stride left the foreground. Tap Resume to continue.";
-    }
-  });
   window.addEventListener("pagehide", pauseTrip);
   $("bringData").onclick = () => {
     show("trends");
     $("import").closest("details").open = true;
     $("trends").scrollIntoView();
   };
-  if (
-    navigator.standalone ||
-    window.matchMedia?.("(display-mode: standalone)").matches
-  )
-    $("appMode").textContent =
-      "Installed on your Home Screen. Stride launches without opening a browser tab.";
-  if (!navigator.bluetooth) $("install").append($("launch"));
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker
-      .register("./sw.js")
-      .catch(() => statusMsg("Offline mode unavailable in this browser."));
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.akshaybk.stridegen20</string>
+<key>CFBundleName</key><string>Stride</string>
+<key>CFBundleDisplayName</key><string>Stride</string>
+<key>CFBundleExecutable</key><string>Stride</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+<key>MinimumOSVersion</key><string>16.0</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIDeviceFamily</key><array><integer>1</integer></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>UILaunchScreen</key><dict/>
+<key>UIUserInterfaceStyle</key><string>Light</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Stride connects to your GEN 20 to sync activity, sleep and heart rate, and manage band settings.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Record your route and distance when you start a GPS workout. Routes stay on your iPhone unless exported.</string>
+<key>UIBackgroundModes</key><array><string>bluetooth-central</string><string>location</string></array>
+</dict></plist>
