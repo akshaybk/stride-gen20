@@ -272,12 +272,34 @@ let device,
   chain = Promise.resolve(),
   generation = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const uuid = (short) => "0000" + short + "-0000-1000-8000-00805f9b34fb";
+let stage = "Bluetooth",
+  legacy = false;
 async function write(bytes) {
   const dest = tx;
   if (!dest) throw Error("Band disconnected.");
-  if (dest.writeValueWithoutResponse)
-    return dest.writeValueWithoutResponse(bytes);
-  return dest.writeValue(bytes);
+  stage =
+    bytes[0] === 253
+      ? "Acknowledging packet"
+      : { 0: "Reading features", 1: "Requesting history", 6: "Heart rate" }[
+          bytes[4]
+        ] || "Sending command";
+  if (!legacy && typeof dest.writeValueWithoutResponse === "function") {
+    try {
+      return await dest.writeValueWithoutResponse(bytes.buffer);
+    } catch (err) {
+      // Only retry the initial read-only query on the older API.
+      if (
+        bytes[0] !== 223 ||
+        bytes[4] !== 0 ||
+        typeof dest.writeValue !== "function" ||
+        dest !== tx
+      )
+        throw err;
+      legacy = true;
+    }
+  }
+  return dest.writeValue(bytes.buffer);
 }
 function reset(message) {
   generation++;
@@ -286,22 +308,31 @@ function reset(message) {
   tx = null;
   const old = device;
   device = null;
-  if (old?.gatt.connected) old.gatt.disconnect();
+  if (old?.gatt?.connected) old.gatt.disconnect();
   $("connect").disabled = false;
   statusMsg(message);
   render();
 }
 function fail(e) {
+  const detail =
+    typeof e === "string"
+      ? e
+      : e?.message || e?.error?.message || e?.name || e?.code;
+  const hint =
+    stage === "Device picker"
+      ? "Allow Bluefy Bluetooth access and select GEN 20."
+      : "Close Podsfine and disconnect other Bluetooth clients before retrying.";
   reset(
-    e.name === "NotFoundError"
-      ? "GEN 20 was not selected. Check Bluetooth and try again."
-      : e.message || "Connection failed. Reconnect and try again.",
+    stage +
+      " failed. " +
+      (detail ? String(detail).slice(0, 160) + " � " : "") +
+      hint,
   );
 }
 function watch() {
   clearTimeout(timeout);
   timeout = setTimeout(
-    () => reset("Band stopped responding. Reconnect to try again."),
+    () => reset(stage + " timed out. Close Podsfine and reconnect."),
     16000,
   );
 }
@@ -396,16 +427,15 @@ async function connect() {
   $("connect").disabled = true;
   statusMsg("Choose GEN 20 in the Bluetooth menu.");
   const token = ++generation;
+  stage = "Device picker";
+  legacy = false;
   const band = await navigator.bluetooth.requestDevice({
-    filters: [
-      { namePrefix: "GEN 20" },
-      { namePrefix: "GEN20" },
-      { namePrefix: "GEN-20" },
-    ],
-    optionalServices: [0x18ac, 0x180f],
+    acceptAllDevices: true,
+    optionalServices: [uuid("18ac"), uuid("180f")],
   });
+  if (!band) throw Error("No band selected.");
   device = band;
-  if (!/^GEN[ -]?20$/i.test(band.name || ""))
+  if (!/^GEN[ -]?20$/i.test((band.name || "").trim()))
     throw Error("Select a GEN 20 band.");
   band.addEventListener(
     "gattserverdisconnected",
@@ -416,17 +446,30 @@ async function connect() {
     { once: true },
   );
   statusMsg("Connecting to GEN 20…");
-  const server = await band.gatt.connect();
-  const svc = await server.getPrimaryService(0x18ac);
-  const rx = await svc.getCharacteristic(0x2aac);
-  tx = await svc.getCharacteristic(0x2aad);
+  stage = "Connecting to GEN 20";
+  watch();
+  const server = (await band.gatt.connect()) || band.gatt;
+  if (token !== generation) return;
+  stage = "Finding service 18AC";
+  const svc = await server.getPrimaryService(uuid("18ac"));
+  stage = "Finding notification channel 2AAC";
+  const rx = await svc.getCharacteristic(uuid("2aac"));
+  stage = "Finding write channel 2AAD";
+  const dest = await svc.getCharacteristic(uuid("2aad"));
+  if (token !== generation) return;
+  tx = dest;
+  stage = "Battery read";
   try {
-    const battery = await server.getPrimaryService(0x180f);
-    const data = await (await battery.getCharacteristic(0x2a19)).readValue();
+    const battery = await server.getPrimaryService(uuid("180f"));
+    const data = await (
+      await battery.getCharacteristic(uuid("2a19"))
+    ).readValue();
     if (data.getUint8(0) <= 100) db.battery = data.getUint8(0);
   } catch {
     delete db.battery;
   }
+  if (token !== generation) return;
+  stage = "Enabling notifications";
   const feed = stream((f) => {
     chain = chain
       .then(() => receive(f, token))
@@ -438,7 +481,11 @@ async function connect() {
     if (token !== generation) return;
     const v = e.target.value;
     try {
-      feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      feed(
+        v.buffer
+          ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+          : new Uint8Array(v),
+      );
     } catch (err) {
       fail(err);
     }
@@ -451,6 +498,7 @@ async function connect() {
   statusMsg("Checking band features…");
   watch();
   await write(command(0, 0, 0, 0));
+  if (!ready && token === generation) stage = "Waiting for feature reply";
 }
 $("connect").onclick = () => connect().catch(fail);
 $("sync").onclick = () => sync().catch(fail);
