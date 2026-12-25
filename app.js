@@ -210,6 +210,7 @@ function render() {
     ? "Last completed sync " + new Date(db.last).toLocaleString()
     : "No completed sync yet.";
   $("connect").textContent = tx ? "Disconnect" : "Connect GEN 20";
+  $("setClock").disabled = !ready || busy || !!measuring;
   $("measure").textContent = measuring === 4 ? "Stop" : "Measure";
   $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
   $("measure").disabled =
@@ -285,13 +286,48 @@ $("export").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
+let pendingClock = null;
+function clockDone(message) {
+  clearTimeout(timeout);
+  pendingClock = null;
+  busy = false;
+  $("clockStatus").textContent = message;
+  statusMsg(message);
+  render();
+}
+$("setClock").onclick = async () => {
+  if (!ready || busy || measuring) return;
+  if (
+    !confirm(
+      "Set GEN 20 to this phone’s local date and time (" +
+        new Date().toLocaleString() +
+        ")? Existing readings will keep their timestamps.",
+    )
+  )
+    return;
+  const token = generation;
+  pendingClock = new Date();
+  busy = true;
+  render();
+  $("clockStatus").textContent = "Waiting for the band…";
+  timeout = setTimeout(
+    () => clockDone("No clock acknowledgment. Reconnect before retrying."),
+    10000,
+  );
+  try {
+    await write(clockCommand(pendingClock));
+  } catch (e) {
+    if (token === generation && pendingClock)
+      clockDone("Clock write failed. Reconnect and try again.");
+  }
+};
 let device,
   tx,
   ready = false,
   busy = false,
   measuring = false,
   timeout,
-  seen = 0,
+  seen = new Set(),
   followToday = false,
   receivedDates = new Set(),
   unknown = new Set(),
@@ -307,9 +343,12 @@ async function write(bytes) {
   stage =
     bytes[0] === 253
       ? "Acknowledging packet"
-      : { 0: "Reading features", 1: "Requesting history", 6: "Heart rate" }[
-          bytes[4]
-        ] || "Sending command";
+      : {
+          0: "Reading features",
+          1: "Requesting history",
+          2: "Setting clock",
+          6: "Heart rate",
+        }[bytes[4]] || "Sending command";
   if (!legacy && typeof dest.writeValueWithoutResponse === "function") {
     try {
       return await dest.writeValueWithoutResponse(bytes.buffer);
@@ -328,6 +367,10 @@ async function write(bytes) {
   return dest.writeValue(bytes.buffer);
 }
 function reset(message) {
+  if (pendingClock) {
+    pendingClock = null;
+    $("clockStatus").textContent = "Disconnected before clock confirmation.";
+  }
   if (busy) save();
   generation++;
   clearTimeout(timeout);
@@ -366,7 +409,7 @@ function watch() {
 async function sync(today = false) {
   if (!ready || busy || measuring) return;
   busy = true;
-  seen = 0;
+  seen.clear();
   followToday = !today;
   receivedDates.clear();
   unknown.clear();
@@ -397,6 +440,15 @@ async function measure(key = 4) {
 async function receive(f, token) {
   if (token !== generation) return;
   if (f.ack) {
+    if (f.g === 2 && f.k === 8) {
+      if (pendingClock)
+        clockDone(
+          f.status === 0
+            ? "Band acknowledged phone time · " + pendingClock.toLocaleString()
+            : "Clock update not confirmed.",
+        );
+      return;
+    }
     if (f.status)
       throw Error("Band declined the command. Reconnect and try again.");
     return;
@@ -405,11 +457,12 @@ async function receive(f, token) {
     throw Error("Unexpected protocol version. This app supports GEN 20 v4.");
   if (f.total) get(day()).total = f.total;
   if (f.live || f.liveOxygen) {
-    const now = new Date(),
+    const now = f.arrival || new Date(),
       t = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     f.rows.push({
       kind: f.live ? "pulse" : "oxygen",
-      day: day(),
+      day: day(0, now),
+      source: "phone",
       t,
       values: [f.live || f.liveOxygen],
     });
@@ -420,7 +473,19 @@ async function receive(f, token) {
       if (k.startsWith("stage-")) delete bucket.rows[k];
   }
   for (const row of f.rows) {
-    get(row.day).rows[row.kind + "-" + row.t] = row;
+    const id = row.kind + "-" + row.t;
+    seen.add(row.day + "/" + id);
+    const old = db.days[row.day]?.rows[id];
+    if (
+      !row.source &&
+      row.kind === "pulse" &&
+      db.corrections?.[pulseKey(row)]
+    ) {
+      receivedDates.add(row.day);
+      continue;
+    }
+    if (!old?.original && (old?.source !== "phone" || row.source === "phone"))
+      get(row.day).rows[id] = row;
     receivedDates.add(row.day);
   }
   if (f.total) receivedDates.add(day());
@@ -430,7 +495,7 @@ async function receive(f, token) {
       ([3, 4].includes(f.g) && !f.rows.length && !f.total && f.k !== 24))
   )
     unknown.add(f.g + "/" + f.k);
-  seen += f.rows.length + Number(!!f.total);
+  if (f.total) seen.add(day() + "/total");
   if (f.rows.length || f.total) {
     indexed.clear();
     if (!busy) {
@@ -447,7 +512,7 @@ async function receive(f, token) {
     clearTimeout(timeout);
     await sleep(500);
     if (token === generation) await sync();
-  } else if (f.g === 1 && f.k === 3 && busy) {
+  } else if (f.g === 1 && f.k === 3 && busy && !pendingClock) {
     if (followToday) {
       followToday = false;
       statusMsg("History checked · Refreshing today…");
@@ -461,14 +526,16 @@ async function receive(f, token) {
     db.last = Date.now();
     const days = [...receivedDates].sort();
     db.report =
-      (seen
-        ? seen +
-          " readings received across " +
-          days.length +
-          " dates, " +
-          days[0] +
-          " to " +
-          days.at(-1) +
+      (seen.size
+        ? seen.size +
+          (seen.size === 1
+            ? " unique record received"
+            : " unique records received") +
+          (days.length === 1
+            ? " for " + days[0]
+            : days.length
+              ? " across " + days.length + " dates"
+              : "") +
           "."
         : "No records returned. Earlier Podsfine readings may require import.") +
       (unknown.size
@@ -477,7 +544,7 @@ async function receive(f, token) {
     statusMsg("Sync complete · " + db.report);
     save();
     render();
-  } else if (busy) watch();
+  } else if (busy && !pendingClock) watch();
   if (f.liveOxygen) statusMsg("Latest SpO₂ estimate · " + f.liveOxygen + "%");
   if (f.live)
     statusMsg(
@@ -545,6 +612,7 @@ async function connect() {
   if (token !== generation) return;
   stage = "Enabling notifications";
   const feed = stream((f) => {
+    f.arrival = new Date();
     chain = chain
       .then(() => receive(f, token))
       .catch((e) => {

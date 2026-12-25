@@ -216,6 +216,23 @@ function insights(dates) {
       const line = document.createElement("div");
       line.textContent =
         clockText(x.t / 60) + " · " + x.values.join("/") + " " + unit;
+      line.textContent =
+        clockText(x.t / 60) +
+        ":" +
+        pad(x.t % 60) +
+        " · " +
+        x.values.join("/") +
+        " " +
+        unit +
+        (x.original ? " · edited" : x.source === "phone" ? " · phone" : "");
+      if (kind === "pulse") {
+        const edit = document.createElement("button");
+        edit.textContent = "Edit time";
+        edit.className = "light";
+        edit.disabled = busy || !!measuring;
+        edit.onclick = () => editPulse(x);
+        line.append(" ", edit);
+      }
       log.append(line);
     }
     el.append(log);
@@ -240,7 +257,13 @@ function insights(dates) {
     .sort();
   $("coverage").textContent =
     (days.length
-      ? days.length + " recorded days · " + days[0] + " to " + days.at(-1)
+      ? (days.length === 1
+          ? "1 recorded day · " + days[0]
+          : days.length +
+            " recorded days · " +
+            days[0] +
+            " to " +
+            days.at(-1)) + "."
       : "No saved readings yet.") +
     " " +
     (db.report || "Sync while the band is connected.");
@@ -466,4 +489,68 @@ function setupInsights() {
       e.target.value = "";
     }
   };
+}
+
+function pulseKey(x) {
+  return [x.day, x.t, x.values[0]].join("/");
+}
+function editPulse(x) {
+  const previous = x.day + " " + clockText(x.t / 60) + ":" + pad(x.t % 60);
+  const text = prompt(
+    "Enter the known local time for this " +
+      x.values[0] +
+      " bpm reading (YYYY-MM-DD HH:MM:SS). This changes only your local history.",
+    previous,
+  );
+  if (!text || text === previous) return;
+  const match =
+    /^(20[0-9]{2}-[01][0-9]-[0-3][0-9]) ([0-2][0-9]):([0-5][0-9])(?::([0-5][0-9]))?$/.exec(
+      text.trim(),
+    );
+  if (
+    !match ||
+    Number(match[2]) > 23 ||
+    day(0, at(match[1])) !== match[1] ||
+    match[1] > day()
+  )
+    return alert("Check the date and time. No changes made.");
+  const [, d, h, m, sec = "00"] = match,
+    t = 3600 * Number(h) + 60 * Number(m) + Number(sec);
+  if (d === x.day && t === x.t) return;
+  const key = "pulse-" + t;
+  if (db.days[d]?.rows[key])
+    return alert("A reading already exists at that second. No changes made.");
+  const next = JSON.parse(JSON.stringify(db));
+  const from = next.days[x.day];
+  delete from.rows["pulse-" + x.t];
+  if (!from.note && !from.total && !Object.keys(from.rows).length)
+    delete next.days[x.day];
+  const original = x.original || { day: x.day, t: x.t };
+  const id = pulseKey({ ...original, values: x.values });
+  next.corrections ??= {};
+  const restored = original.day === d && original.t === t;
+  if (restored) delete next.corrections[id];
+  else next.corrections[id] = true;
+  const dest = (next.days[d] ??= { rows: {} });
+  dest.rows[key] = {
+    ...x,
+    day: d,
+    t,
+    original: restored ? undefined : original,
+  };
+  try {
+    localStorage.setItem("stride-v1", JSON.stringify(next));
+  } catch {
+    return alert("Storage full. No changes made.");
+  }
+  db = next;
+  choose(d);
+  statusMsg(
+    "Pulse time updated. Original time: " +
+      original.day +
+      " " +
+      clockText(original.t / 60) +
+      ":" +
+      pad(original.t % 60),
+  );
 }

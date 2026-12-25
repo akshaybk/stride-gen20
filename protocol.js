@@ -5,6 +5,32 @@ function command(g, k, value, v = 4, header = 223) {
   f[3] = f.reduce((a, b) => a + b, 0) & 255;
   return f;
 }
+// Podsfine sendSystemTime uses local calendar fields (6/4/5/5/6/6 bits).
+function clockCommand(now) {
+  const y = now.getFullYear() - 2000,
+    m = now.getMonth() + 1,
+    h = now.getHours(),
+    min = now.getMinutes();
+  if (!Number.isInteger(y) || y < 0 || y > 63)
+    throw Error("Check the phone date first.");
+  const f = Uint8Array.of(
+    223,
+    0,
+    9,
+    0,
+    2,
+    4,
+    8,
+    0,
+    4,
+    (y << 2) | (m >> 2),
+    ((m & 3) << 6) | (now.getDate() << 1) | (h >> 4),
+    ((h & 15) << 4) | (min >> 2),
+    ((min & 3) << 6) | now.getSeconds(),
+  );
+  f[3] = f.reduce((sum, x) => sum + x, 0) & 255;
+  return f;
+}
 function unpack(f) {
   if (
     ![223, 253].includes(f[0]) ||
@@ -175,4 +201,5 @@ function stream(receive) {
     }
   };
 }
-if (typeof module !== "undefined") module.exports = { command, unpack, stream };
+if (typeof module !== "undefined")
+  module.exports = { command, unpack, stream, clockCommand };
