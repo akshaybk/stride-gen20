@@ -1,0 +1,468 @@
+"use strict";
+const $ = (id) => document.getElementById(id),
+  pad = (x) => String(x).padStart(2, "0");
+function day(offset = 0, base = new Date()) {
+  base.setDate(base.getDate() + offset);
+  return [
+    base.getFullYear(),
+    pad(base.getMonth() + 1),
+    pad(base.getDate()),
+  ].join("-");
+}
+const at = (d) => new Date(d + "T12:00:00"),
+  label = (d) =>
+    at(d).toLocaleDateString("en", { month: "short", day: "numeric" });
+const empty = () => ({ days: {}, goal: 8000, units: "km" });
+let db = JSON.parse(localStorage.getItem("stride-v1") || "null") || empty(),
+  selected = day();
+const statusMsg = (text) => ($("status").textContent = text);
+function save() {
+  try {
+    localStorage.setItem("stride-v1", JSON.stringify(db));
+  } catch {
+    statusMsg("Storage unavailable. Export your data before closing.");
+  }
+}
+function get(d) {
+  return (db.days[d] ??= { rows: {} });
+}
+function records(d, kind) {
+  return Object.values(db.days[d]?.rows || {})
+    .filter((r) => r.kind === kind)
+    .sort((a, b) => a.t - b.t);
+}
+function totals(d) {
+  const hours = records(d, "hour"),
+    sum = hours.reduce((a, r) => a.map((v, i) => v + r.values[i]), [0, 0, 0]);
+  const direct = db.days[d]?.total;
+  return direct && direct[0] >= sum[0] ? direct : hours.length ? sum : null;
+}
+function bars(id, data, left, right) {
+  const max = Math.max(1, ...data.map((v) => v ?? 0));
+  $(id).innerHTML =
+    '<div class="bars">' +
+    data
+      .map(
+        (v, i) =>
+          '<i title="' +
+          (i + 1) +
+          " · " +
+          (v ?? "No reading") +
+          '" class="' +
+          (v == null ? "missing" : v === max ? "top" : "") +
+          '" style="height:' +
+          Math.max(3, ((v || 0) / max) * 100) +
+          '%"></i>',
+      )
+      .join("") +
+    '</div><div class="axis"><span>' +
+    left +
+    "</span><span>" +
+    right +
+    "</span></div>";
+}
+function show(view) {
+  for (const b of document.querySelectorAll("nav button")) {
+    const active = b.dataset.view === view;
+    b.classList.toggle("on", active);
+    $(b.dataset.view).hidden = !active;
+  }
+  if (view === "settings") {
+    $("target").value = db.goal;
+    $("units").value = db.units;
+  }
+  render();
+}
+function choose(d) {
+  selected = d;
+  $("note").value = db.days[d]?.note || "";
+  show("home");
+}
+function render() {
+  const today = day(),
+    a = totals(selected),
+    pct = a ? Math.round((100 * a[0]) / db.goal) : null;
+  $("dayTitle").textContent =
+    selected === today
+      ? "Today"
+      : at(selected).toLocaleDateString("en", { weekday: "short" });
+  $("dateLabel").textContent = label(selected);
+  $("next").disabled = selected >= today;
+  $("steps").textContent = a ? a[0].toLocaleString() : "—";
+  $("goal").textContent = "of " + db.goal.toLocaleString() + " steps";
+  $("pct").textContent = a ? pct + "% of goal" : "No readings";
+  $("arc").setAttribute("stroke-dasharray", Math.min(100, pct || 0) + " 100");
+  $("distance").textContent = a
+    ? (a[1] / (db.units === "km" ? 1000 : 1609.344)).toFixed(2) + " " + db.units
+    : "—";
+  $("energy").textContent = a ? Math.round(a[2] / 1000) + " kcal" : "—";
+  const hr = records(selected, "pulse"),
+    values = hr.map((r) => r.values[0]),
+    last = hr[hr.length - 1];
+  $("hr").innerHTML = (last ? last.values[0] : "—") + " <small>bpm</small>";
+  $("hrHint").textContent = last
+    ? "Latest " +
+      pad(Math.floor(last.t / 3600)) +
+      ":" +
+      pad(Math.floor(last.t / 60) % 60) +
+      " · Range " +
+      Math.min(...values) +
+      "–" +
+      Math.max(...values) +
+      " bpm"
+    : "Wear the band snugly and keep still.";
+  $("spark").innerHTML =
+    values.length > 1
+      ? '<svg viewBox="0 0 300 50" preserveAspectRatio="none"><polyline fill="none" stroke="#e67560" stroke-width="2.5" points="' +
+        values
+          .map((v, i) =>
+            [
+              (300 * i) / (values.length - 1),
+              46 -
+                (42 * (v - Math.min(...values))) /
+                  Math.max(1, Math.max(...values) - Math.min(...values)),
+            ].join(","),
+          )
+          .join(" ") +
+        '"/></svg>'
+      : "";
+  const hours = records(selected, "hour"),
+    counts = Array(24).fill(null);
+  for (const r of hours) counts[r.t / 3600] = r.values[0];
+  $("active").textContent = hours.length ? hours.length + " / 24 hours" : "";
+  if (hours.length) bars("hours", counts, "00:00", "23:00");
+  else $("hours").innerHTML = '<div class="empty">No hourly readings</div>';
+  const max = Math.max(...counts);
+  $("peak").textContent = max
+    ? "Peak at " + pad(counts.indexOf(max)) + ":00 · " + max + " steps"
+    : "";
+  const n = Number($("range").value),
+    dates = Array.from({ length: n }, (_, i) => day(i + 1 - n));
+  const steps = dates.map((d) => totals(d)?.[0]),
+    valid = steps.filter((x) => x != null);
+  bars("week", steps, label(dates[0]), "Today");
+  $("summary").textContent = valid.length
+    ? Math.round(
+        valid.reduce((a, b) => a + b) / valid.length,
+      ).toLocaleString() +
+      " steps/day · " +
+      valid.filter((x) => x >= db.goal).length +
+      " goals met over " +
+      valid.length +
+      " recorded days"
+    : "No steps recorded in this period.";
+  $("history").replaceChildren();
+  for (const d of Object.keys(db.days).sort().reverse()) {
+    const r = db.days[d],
+      h = records(d, "pulse"),
+      o = records(d, "oxygen"),
+      a = totals(d);
+    const row = document.createElement("button");
+    row.className = "row";
+    row.textContent = [
+      d,
+      a && a[0].toLocaleString() + " steps",
+      h.length ? h.length + " pulse readings" : "",
+      o.length ? "SpO₂ " + o[o.length - 1].values[0] + "%" : "",
+      records(d, "sleep").length ? "Sleep (raw)" : "",
+      r.note ? "Journal" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    row.onclick = () => choose(d);
+    $("history").append(row);
+  }
+  if (!$("history").children.length)
+    $("history").textContent = "Your history will appear after sync.";
+  $("info").textContent =
+    (tx ? "Connected" : "Disconnected") +
+    (db.battery != null ? " · Last battery " + db.battery + "%" : "");
+  $("features").textContent = db.features
+    ? "Band reports: " +
+      Object.entries(db.features)
+        .filter(([, v]) => v)
+        .map(
+          ([k]) =>
+            ({
+              heart: "heart rate",
+              steps: "steps",
+              sleepSettings: "sleep settings",
+            })[k],
+        )
+        .join(", ")
+    : "Connect to read capabilities.";
+  $("last").textContent = db.last
+    ? "Last completed sync " + new Date(db.last).toLocaleString()
+    : "No completed sync yet.";
+  $("connect").textContent = tx ? "Disconnect" : "Connect GEN 20";
+  $("measure").textContent = measuring ? "Stop" : "Measure";
+  $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
+  $("measure").disabled = busy || selected !== today || (!!tx && !ready);
+}
+for (const b of document.querySelectorAll("nav button"))
+  b.onclick = () => show(b.dataset.view);
+$("prev").onclick = () => choose(day(-1, at(selected)));
+$("next").onclick = () => choose(day(1, at(selected)));
+$("dateLabel").onclick = () => choose(day());
+$("range").onchange = render;
+$("goalEdit").onclick = () => {
+  show("settings");
+  $("target").focus();
+};
+$("save").onclick = () => {
+  if (!$("target").reportValidity() || !$("target").value)
+    return statusMsg("Enter a goal from 100 to 100,000 in hundreds.");
+  db.goal = Number($("target").value);
+  db.units = $("units").value;
+  save();
+  show("home");
+};
+$("saveNote").onclick = () => {
+  get(selected).note = $("note").value;
+  statusMsg("Note saved for " + label(selected));
+  save();
+  render();
+};
+$("erase").onclick = () => {
+  if (tx) return statusMsg("Disconnect before clearing data.");
+  if (
+    confirm(
+      "Permanently clear all Stride readings, notes and preferences in this browser?",
+    )
+  ) {
+    db = empty();
+    localStorage.removeItem("stride-v1");
+    choose(day());
+    statusMsg("Local records cleared.");
+  }
+};
+$("export").onclick = () => {
+  const rows = ["date,type,seconds_or_index,value_1,value_2,value_3"];
+  for (const [d, r] of Object.entries(db.days)) {
+    if (r.total)
+      rows.push([d, "steps_metres_millikcal", "", ...r.total].join(","));
+    for (const x of Object.values(r.rows))
+      rows.push(
+        [
+          d,
+          x.kind,
+          x.t,
+          ...x.values,
+          ...Array(3 - x.values.length).fill(""),
+        ].join(","),
+      );
+    if (r.note)
+      rows.push(d + ",note,,\"'" + r.note.replaceAll('"', '""') + '",,');
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([rows.join("\r\n")], { type: "text/csv" }),
+  );
+  link.download = "stride-" + day() + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+let device,
+  tx,
+  ready = false,
+  busy = false,
+  measuring = false,
+  timeout,
+  seen = 0,
+  chain = Promise.resolve(),
+  generation = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function write(bytes) {
+  const dest = tx;
+  if (!dest) throw Error("Band disconnected.");
+  if (dest.writeValueWithoutResponse)
+    return dest.writeValueWithoutResponse(bytes);
+  return dest.writeValue(bytes);
+}
+function reset(message) {
+  generation++;
+  clearTimeout(timeout);
+  ready = busy = measuring = false;
+  tx = null;
+  const old = device;
+  device = null;
+  if (old?.gatt.connected) old.gatt.disconnect();
+  $("connect").disabled = false;
+  statusMsg(message);
+  render();
+}
+function fail(e) {
+  reset(
+    e.name === "NotFoundError"
+      ? "GEN 20 was not selected. Check Bluetooth and try again."
+      : e.message || "Connection failed. Reconnect and try again.",
+  );
+}
+function watch() {
+  clearTimeout(timeout);
+  timeout = setTimeout(
+    () => reset("Band stopped responding. Reconnect to try again."),
+    16000,
+  );
+}
+async function sync(today = false) {
+  if (!ready || busy || measuring) return;
+  busy = true;
+  seen = 0;
+  statusMsg("Syncing… Keep this screen open.");
+  watch();
+  render();
+  await write(command(1, today ? 1 : 0, 1));
+}
+async function measure() {
+  if (!ready) return statusMsg("Connect your GEN 20 before measuring.");
+  if (busy) return;
+  const start = !measuring;
+  measuring = start;
+  clearTimeout(timeout);
+  render();
+  statusMsg(
+    start
+      ? "Measuring for up to 45 seconds. Hold still."
+      : "Measurement stopped.",
+  );
+  if (start)
+    timeout = setTimeout(() => {
+      if (measuring) measure().catch(fail);
+    }, 45000);
+  await write(command(6, 4, start ? 1 : 0));
+}
+async function receive(f, token) {
+  if (token !== generation) return;
+  if (f.ack) {
+    if (f.status)
+      throw Error("Band declined the command. Reconnect and try again.");
+    return;
+  }
+  if (f.v !== 4)
+    throw Error("Unexpected protocol version. This app supports GEN 20 v4.");
+  if (f.total) get(day()).total = f.total;
+  if (f.live) {
+    const now = new Date(),
+      t = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    f.rows.push({ kind: "pulse", day: day(), t, values: [f.live] });
+  }
+  for (const row of f.rows) get(row.day).rows[row.kind + "-" + row.t] = row;
+  seen += f.rows.length + Number(!!f.total);
+  if (f.rows.length || f.total) {
+    save();
+    render();
+  }
+  await write(command(f.g, f.k, 0, f.v, 253));
+  if (token !== generation) return;
+  if (f.features && !ready) {
+    ready = true;
+    db.features = f.features;
+    save();
+    clearTimeout(timeout);
+    await sleep(500);
+    if (token === generation) await sync();
+  } else if (f.g === 1 && f.k === 3 && busy) {
+    busy = false;
+    clearTimeout(timeout);
+    db.last = Date.now();
+    statusMsg(
+      seen
+        ? "Sync complete · " + seen + " records received."
+        : "Sync complete · No records returned. Try Refresh today in My band.",
+    );
+    save();
+    render();
+  } else if (busy) watch();
+  if (f.live)
+    statusMsg(
+      "Latest reading: " +
+        f.live +
+        " bpm · " +
+        (measuring ? "Measuring…" : "Saved"),
+    );
+}
+async function connect() {
+  if (tx) {
+    if (measuring) await measure();
+    return reset("Disconnected. Your saved readings are still available.");
+  }
+  if (!navigator.bluetooth) {
+    document.querySelector("details").open = true;
+    return statusMsg(
+      "Bluetooth unavailable here. Open this page in Bluefy on iPhone or Chrome on Windows.",
+    );
+  }
+  $("connect").disabled = true;
+  statusMsg("Choose GEN 20 in the Bluetooth menu.");
+  const token = ++generation;
+  const band = await navigator.bluetooth.requestDevice({
+    filters: [
+      { namePrefix: "GEN 20" },
+      { namePrefix: "GEN20" },
+      { namePrefix: "GEN-20" },
+    ],
+    optionalServices: [0x18ac, 0x180f],
+  });
+  device = band;
+  if (!/^GEN[ -]?20$/i.test(band.name || ""))
+    throw Error("Select a GEN 20 band.");
+  band.addEventListener(
+    "gattserverdisconnected",
+    () => {
+      if (token === generation)
+        reset("Connection lost. Tap Connect to resume.");
+    },
+    { once: true },
+  );
+  statusMsg("Connecting to GEN 20…");
+  const server = await band.gatt.connect();
+  const svc = await server.getPrimaryService(0x18ac);
+  const rx = await svc.getCharacteristic(0x2aac);
+  tx = await svc.getCharacteristic(0x2aad);
+  try {
+    const battery = await server.getPrimaryService(0x180f);
+    const data = await (await battery.getCharacteristic(0x2a19)).readValue();
+    if (data.getUint8(0) <= 100) db.battery = data.getUint8(0);
+  } catch {
+    delete db.battery;
+  }
+  const feed = stream((f) => {
+    chain = chain
+      .then(() => receive(f, token))
+      .catch((e) => {
+        if (token === generation) fail(e);
+      });
+  });
+  rx.addEventListener("characteristicvaluechanged", (e) => {
+    if (token !== generation) return;
+    const v = e.target.value;
+    try {
+      feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    } catch (err) {
+      fail(err);
+    }
+  });
+  await rx.startNotifications();
+  await sleep(1000);
+  if (token !== generation) return;
+  $("connect").disabled = false;
+  render();
+  statusMsg("Checking band features…");
+  watch();
+  await write(command(0, 0, 0, 0));
+}
+$("connect").onclick = () => connect().catch(fail);
+$("sync").onclick = () => sync().catch(fail);
+$("todaySync").onclick = () => sync(true).catch(fail);
+$("measure").onclick = () => measure().catch(fail);
+window.addEventListener("pagehide", () => {
+  if (measuring) write(command(6, 4, 0)).catch(() => {});
+  if (device) reset("Disconnected.");
+});
+choose(selected);
+statusMsg(
+  navigator.bluetooth
+    ? "Connect your band to sync readings."
+    : "On iPhone, open this link in Bluefy. On Windows, use Chrome or Edge.",
+);
