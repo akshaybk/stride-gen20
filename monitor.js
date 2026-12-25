@@ -1,6 +1,9 @@
 "use strict";
 let scheduleRequest = null;
 const controls = {
+  5: ["pushGoal", "goalState"],
+  12: ["applyMove", "moveState"],
+  33: ["applyWater", "waterState"],
   7: ["applySleep", "windowState"],
   11: ["applyPulse", "pulseState"],
   76: ["applyAnalysis", "analysisState"],
@@ -23,6 +26,21 @@ function finishSchedule(message, ok = false) {
 function scheduleStatus() {
   const features = db.features || {};
   const can = ready && !busy && !measuring;
+  $("alarms").hidden = !features.alarms;
+  $("readAlarms").disabled = !can;
+  for (const b of $("alarmList").querySelectorAll("button")) b.disabled = !can;
+
+  for (const [id, flag] of [
+    ["findBand", "locate"],
+    ["applyWater", "waterAlert"],
+    ["applyMove", "moveAlert"],
+    ["pushGoal", "goalWrite"],
+  ]) {
+    $(id).disabled = !can || !features[flag];
+    $(id).hidden = !!ready && !features[flag];
+  }
+  $("moveEvery").closest("label").hidden = $("applyMove").hidden;
+  $("waterEvery").closest("label").hidden = $("applyWater").hidden;
   $("applyPulse").disabled = !can || !features.heart;
   $("applySleep").disabled = !can || !features.sleepSettings;
   $("applyAnalysis").disabled = !can || !features.sleepAuto;
@@ -46,7 +64,18 @@ async function applySchedule(key) {
   if (!ready || busy || measuring || $(controls[key][0]).disabled) return;
   let packet, label;
   try {
-    if (key === 11) {
+    if (key === 5) {
+      packet = devicePacket(key, db.goal);
+      label = "Daily goal of " + db.goal + " steps";
+    } else if (key === 12 || key === 33) {
+      const minutes = Number($(key === 12 ? "moveEvery" : "waterEvery").value);
+      label =
+        (key === 12 ? "Move reminder" : "Water reminder") +
+        (minutes
+          ? " every " + minutes + " minutes, 08:00–22:00 daily"
+          : " off");
+      packet = devicePacket(key, minutes);
+    } else if (key === 11) {
       const n = Number($("period").value);
       label = n
         ? "Heart rate every " + n + " minutes, all day"
@@ -147,6 +176,19 @@ function renderGoals() {
   }
 }
 function setupMonitoring() {
+  $("readAlarms").onclick = () => requestAlarms();
+  $("findBand").onclick = async () => {
+    if (!ready || busy || measuring || !db.features?.locate) return;
+    $("findBand").disabled = true;
+    try {
+      await write(command(6, 0, 1));
+      $("autoNotice").textContent = "Find request sent. Check for a vibration.";
+    } catch {
+      $("autoNotice").textContent = "Could not send find request.";
+    } finally {
+      setTimeout(scheduleStatus, 3000);
+    }
+  };
   for (const [key, [button]] of Object.entries(controls))
     $(button).onclick = () => applySchedule(Number(key));
   for (const [button, panel] of [
@@ -166,4 +208,96 @@ function setupMonitoring() {
     save();
     renderGoals();
   };
+}
+
+let alarmTask = null;
+function endAlarms(msg) {
+  clearTimeout(timeout);
+  alarmTask = null;
+  busy = false;
+  $("alarmStatus").textContent = msg;
+  render();
+}
+async function requestAlarms(state) {
+  if (!ready || busy || measuring || !db.features?.alarms) return;
+  let bytes;
+  try {
+    bytes = state ? alarmPacket(state) : command(6, 8, 1);
+  } catch (e) {
+    $("alarmStatus").textContent = e.message;
+    return;
+  }
+  if (
+    state &&
+    !confirm(
+      "Apply the edited alarm list to your GEN 20? The band will receive all " +
+        state.slots.length +
+        " alarms.",
+    )
+  )
+    return;
+  const task = { writing: !!state };
+  alarmTask = task;
+  busy = true;
+  render();
+  $("alarmList").replaceChildren();
+  $("alarmStatus").textContent = "Waiting for GEN 20…";
+  timeout = setTimeout(
+    () => endAlarms("No reply. Reload to check the alarm list."),
+    10000,
+  );
+  try {
+    for (let i = 0; i < bytes.length; i += 20) {
+      if (task !== alarmTask) return;
+      await write(bytes.slice(i, i + 20));
+      if (i + 20 < bytes.length) await sleep(30);
+    }
+  } catch {
+    if (task === alarmTask)
+      endAlarms("Unable to send. Reload to check alarms.");
+  }
+}
+function drawAlarms(state) {
+  if (!alarmTask || alarmTask.writing) return;
+  if (!state) return endAlarms("Unknown alarm format. No changes sent.");
+  endAlarms(
+    state.slots.length +
+      " of " +
+      state.max +
+      " alarms. Reload after applying changes to verify.",
+  );
+  const list = $("alarmList");
+  list.replaceChildren();
+  const rows = state.slots.slice();
+  if (rows.length < state.max) rows.push([7, 0, 127, 0, 80 + rows.length]);
+  for (const [i, row] of rows.entries()) {
+    const add = i === state.slots.length,
+      box = document.createElement("div");
+    box.className = "setting";
+    box.innerHTML =
+      "<label>" +
+      (add ? "New alarm" : "Alarm " + (i + 1)) +
+      '<input type="time"></label><label>Repeat<select><option value="0">Once</option><option value="127">Daily</option></select></label><label>Enabled<input type="checkbox"></label><button>' +
+      (add ? "Add alarm" : "Update alarm") +
+      "</button>";
+    const [time, on] = box.querySelectorAll("input"),
+      repeat = box.querySelector("select");
+    time.value = pad(row[0]) + ":" + pad(row[1]);
+    on.checked = !!(row[4] & 64);
+    if (![0, 127].includes(row[2]))
+      repeat.add(new Option("Keep custom days", String(row[2])));
+    repeat.value = String(row[2]);
+    box.querySelector("button").onclick = () => {
+      if (!time.value) return;
+      const slots = state.slots.slice();
+      slots[i] = [
+        ...time.value.split(":").slice(0, 2).map(Number),
+        Number(repeat.value),
+        row[3],
+        (row[4] & 63) | (on.checked ? 64 : 0),
+      ];
+      requestAlarms({ ...state, slots });
+    };
+    list.append(box);
+  }
 }

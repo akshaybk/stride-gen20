@@ -73,6 +73,7 @@ function bars(id, data, left, right) {
     "</span></div>";
 }
 function show(view) {
+  if (view === "train") $("weightDay").value = selected;
   if (view === "rest") $("nightDate").value = selected;
   for (const b of document.querySelectorAll("nav button")) {
     const active = b.dataset.view === view;
@@ -211,6 +212,11 @@ function render() {
               pressure: "pressure estimates",
               stress: "stress",
               hrv: "HRV",
+              alarms: "alarms",
+              locate: "find band",
+              goalWrite: "step goal",
+              moveAlert: "move alerts",
+              waterAlert: "water alerts",
               interval: "HR intervals",
               sleepAuto: "automatic sleep analysis",
             })[k],
@@ -220,10 +226,16 @@ function render() {
   $("last").textContent = db.last
     ? "Last completed sync " + new Date(db.last).toLocaleString()
     : "No completed sync yet.";
-  $("connect").textContent = tx ? "Disconnect" : "Connect GEN 20";
+  $("connect").textContent = tx
+    ? "Disconnect"
+    : navigator.bluetooth
+      ? "Connect GEN 20"
+      : "Sync options";
+  renderTraining();
   scheduleStatus();
   renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
+  $("measure").hidden = !navigator.bluetooth;
   $("measure").textContent = measuring === 4 ? "Stop" : "Measure";
   $("sync").disabled = $("todaySync").disabled = !ready || busy || measuring;
   $("measure").disabled =
@@ -270,6 +282,7 @@ $("erase").onclick = () => {
     vault.lock();
     localStorage.removeItem("stride-vault-access-v1");
     localStorage.removeItem("stride-vault-last");
+    clearRoutes();
     db = empty();
     localStorage.removeItem("stride-v1");
     choose(day());
@@ -387,6 +400,9 @@ async function write(bytes) {
   return dest.writeValue(bytes.buffer);
 }
 function reset(message) {
+  alarmTask = null;
+  $("alarmList").replaceChildren();
+  $("alarmStatus").textContent = "";
   if (scheduleRequest) {
     scheduleRequest = null;
     $("autoNotice").textContent = "Disconnected before confirmation.";
@@ -464,6 +480,25 @@ async function measure(key = 4) {
 async function receive(f, token) {
   if (token !== generation) return;
   if (f.ack) {
+    if (f.g === 2 && f.k === 16) {
+      if (alarmTask?.writing)
+        endAlarms(
+          f.status === 0
+            ? "Band acknowledged. Reload to verify."
+            : "Band declined alarm update.",
+        );
+      return;
+    }
+    if (f.g === 6 && f.k === 8) {
+      if (f.status && alarmTask && !alarmTask.writing)
+        endAlarms("Band declined alarm request.");
+      return;
+    }
+    if (f.g === 6 && f.k === 0) {
+      $("autoNotice").textContent =
+        f.status === 0 ? "Band acknowledged Find." : "Find was not confirmed.";
+      return;
+    }
     if (f.g === 2 && Object.hasOwn(controls, f.k)) {
       if (scheduleRequest?.key === f.k)
         finishSchedule(
@@ -539,6 +574,10 @@ async function receive(f, token) {
   }
   await write(command(f.g, f.k, 0, f.v, 253));
   if (token !== generation) return;
+  if (f.g === 6 && f.k === 8) {
+    drawAlarms(f.alarms);
+    return;
+  }
   if (f.features && !ready) {
     ready = true;
     db.features = f.features;
@@ -550,6 +589,7 @@ async function receive(f, token) {
     f.g === 1 &&
     f.k === 3 &&
     busy &&
+    !alarmTask &&
     !scheduleRequest &&
     !pendingClock
   ) {
@@ -584,7 +624,7 @@ async function receive(f, token) {
     statusMsg("Sync complete · " + db.report);
     save();
     render();
-  } else if (busy && !scheduleRequest && !pendingClock) watch();
+  } else if (busy && !alarmTask && !scheduleRequest && !pendingClock) watch();
   if (f.liveOxygen) statusMsg("Latest SpO₂ estimate · " + f.liveOxygen + "%");
   if (f.live)
     statusMsg(
@@ -600,7 +640,9 @@ async function connect() {
     return reset("Disconnected. Your saved readings are still available.");
   }
   if (!navigator.bluetooth) {
-    document.querySelector("details").open = true;
+    show("settings");
+    $("install").scrollIntoView({ block: "start" });
+    $("launch").hidden = false;
     return statusMsg(
       "Bluetooth unavailable here. Open this page in Bluefy on iPhone or Chrome on Windows.",
     );
@@ -693,6 +735,7 @@ window.addEventListener("pagehide", () => {
   if (measuring) write(command(6, measuring, 0)).catch(() => {});
   if (device) reset("Disconnected.");
 });
+setupTraining();
 setupInsights();
 setupMonitoring();
 vault.setup();
@@ -700,5 +743,5 @@ choose(selected);
 statusMsg(
   navigator.bluetooth
     ? "Connect your band to sync readings."
-    : "On iPhone, open this link in Bluefy. On Windows, use Chrome or Edge.",
+    : "Use Sync options to bring in readings from Bluefy.",
 );

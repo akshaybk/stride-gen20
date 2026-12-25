@@ -148,6 +148,23 @@ function sleepView() {
     ys = dates.map((x) => sleepData(x).total);
   bars("sleepWeek", ys, label(dates[0]), label(d));
   const valid = ys.filter(Boolean);
+  const targetMin = (db.sleepGoal || 8) * 60;
+  const span = valid.length >= 2 ? Math.max(...valid) - Math.min(...valid) : 0;
+  const tracked = s.minutes[5] != null && s.total ? s.total + s.minutes[5] : 0;
+  $("restPattern").textContent =
+    (tracked
+      ? "Asleep for " +
+        Math.round((s.total / tracked) * 100) +
+        "% of classified sleep and awake minutes. "
+      : "") +
+    (valid.length >= 2
+      ? valid.filter((m) => m >= targetMin).length +
+        " of " +
+        valid.length +
+        " nights reached your goal. Longest and shortest nights differed by " +
+        durationText(span) +
+        "."
+      : "Sync at least two nights this week to compare durations.");
   $("sleepAvg").textContent = valid.length
     ? durationText(Math.round(mean(valid))) +
       " average · " +
@@ -251,6 +268,20 @@ function insights(dates) {
       " m";
     $("metrics").append(line);
   }
+  for (const x of records(selected, "trip")) {
+    const line = document.createElement("p");
+    line.textContent =
+      sports[x.values[0]] +
+      " · " +
+      elapsedText(x.values[1]) +
+      (x.values[2] ? " · " + distanceText(x.values[2]) : "");
+    $("metrics").append(line);
+  }
+  for (const x of records(selected, "weight")) {
+    const line = document.createElement("p");
+    line.textContent = "Weight · " + x.values[0] + " kg";
+    $("metrics").append(line);
+  }
   if (!$("metrics").children.length)
     $("metrics").textContent = "No samples on this day.";
   const days = Object.keys(db.days)
@@ -339,6 +370,8 @@ function mergeHistory(input, target) {
       sleep: 3,
       sleepStats: 4,
       workout: 5,
+      trip: 3,
+      weight: 1,
     }[kind];
     if (
       typeof kind !== "string" ||
@@ -356,6 +389,12 @@ function mergeHistory(input, target) {
       (t >= 1440 || values[0] >= 1440 || !values.every(Number.isInteger))
     )
       return;
+    if (
+      kind === "trip" &&
+      (values[0] > 2 || !Number.isInteger(values[0]) || t >= 86400)
+    )
+      return;
+    if (kind === "weight" && (values[0] < 1 || values[0] > 650)) return;
     if (kind === "hour" && (t % 3600 || t >= 86400)) return;
     if (kind === "sleepStats" && values.reduce((a, b) => a + b, 0) > 1440)
       return;
@@ -366,7 +405,7 @@ function mergeHistory(input, target) {
       return;
     const rows = bucket(d).rows,
       key = kind + "-" + t;
-    if (!rows[key]) {
+    if (!rows[key] || (kind === "hour" && rows[key].values[0] < values[0])) {
       rows[key] = { kind, t, day: d, values };
       if (source?.source === "phone") rows[key].source = "phone";
       if (
@@ -388,7 +427,7 @@ function mergeHistory(input, target) {
         Array.isArray(x.total) &&
         x.total.length === 3 &&
         x.total.every((v) => Number.isInteger(v) && v >= 0 && v <= 44640000) &&
-        !target[d]?.total
+        (!target[d]?.total || target[d].total[0] < x.total[0])
       ) {
         bucket(d).total = x.total;
         count++;
@@ -448,7 +487,7 @@ function setupInsights() {
   $("nightLink").onclick = () => show("rest");
   $("metric").onchange = render;
   $("launch").hidden = !!navigator.bluetooth;
-  $("shortcut").onclick = () => $("shortcut").select();
+
   $("pull").onclick = () => sync().catch(fail);
   $("oxygenBtn").onclick = () => measure(6).catch(fail);
   $("backup").onclick = () => {

@@ -685,7 +685,7 @@ body {
 }
 nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   isolation: isolate;
   gap: 0;
   top: max(7px, env(safe-area-inset-top));
@@ -696,7 +696,7 @@ nav:before {
   content: "";
   position: absolute;
   inset: 4px auto 4px 4px;
-  width: calc((100% - 8px) / 4);
+  width: calc((100% - 8px) / 5);
   border-radius: 32px;
   background: var(--forest);
   transform: translateX(var(--tab, 0%));
@@ -978,5 +978,170 @@ body[data-cloud="Pending"] #openVault:after {
   body[data-cloud="Saving…"] #openVault:after {
     background: #339872;
     animation: beat 1s infinite;
+  }
+}
+
+/* Installed app and training */
+[hidden] {
+  display: none !important;
+}
+html {
+  background: #f6f7ef;
+}
+body {
+  min-height: 100dvh;
+  overscroll-behavior-x: none;
+}
+button,
+a,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+#launch:not([hidden]) {
+  display: block;
+  text-align: center;
+  background: #123b32;
+  color: white;
+  border-radius: 24px;
+  padding: 12px;
+  margin-top: 14px;
+  text-decoration: none;
+}
+#sessionStatus {
+  font-size: 14px;
+  color: #356654;
+}
+.tracker {
+  background:
+    radial-gradient(ellipse at 88% 0, #416952, transparent 58%), #103c33;
+  color: white;
+  text-align: center;
+  padding: 22px 24px;
+}
+.sports {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #082b2466;
+  border-radius: 26px;
+  padding: 4px;
+}
+.sports button {
+  background: transparent;
+  color: #d7e8db;
+  padding: 11px 5px;
+}
+.sports button[aria-pressed="true"],
+#startTrip {
+  background: var(--lime);
+  color: #143d34;
+  opacity: 1;
+}
+#finishTrip {
+  background: #fff2e5;
+  color: #8e412f;
+}
+#elapsed {
+  font-size: clamp(44px, 13vw, 78px);
+  font-weight: 650;
+  letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin: 28px 0 6px;
+}
+.tracker .tag {
+  color: #c7dbd0;
+}
+.tracker .stats {
+  margin-top: 24px;
+}
+.tracker label {
+  justify-content: center;
+}
+.tracker input {
+  width: 21px;
+  height: 21px;
+  accent-color: #bcf181;
+}
+.tracker small {
+  color: #d1e2d7;
+  display: block;
+}
+.tracker .line {
+  margin-top: 20px;
+}
+.tracker .line button {
+  flex: 1;
+  font-size: 16px;
+}
+#trail svg,
+#trips svg {
+  width: 100%;
+  max-height: 210px;
+  border-radius: 20px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 23px, #96a99730 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, #96a99730 23px 24px);
+  margin-top: 14px;
+}
+#trail {
+  color: #d1ff82;
+}
+#trips details {
+  padding: 16px 0;
+  border-top: 1px solid #e2eae1;
+}
+#weightDay {
+  width: 161px;
+}
+#weightTrend {
+  margin-top: 18px;
+}
+@media (max-width: 480px) {
+  nav button,
+  nav .on {
+    font-size: 12px;
+    letter-spacing: -0.15px;
+  }
+  .tracker {
+    padding: 16px;
+  }
+  .tracker .stats b {
+    font-size: 18px;
+  }
+}
+@media (max-width: 345px) {
+  nav button,
+  nav .on {
+    font-size: 11px;
+  }
+}
+@media (display-mode: standalone) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  main {
+    padding-bottom: calc(98px + env(safe-area-inset-bottom));
+  }
+  nav {
+    position: fixed;
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    margin: 0 auto;
+    max-width: 700px;
+    box-shadow: 0 4px 22px #0e3d3626;
+    z-index: 10;
+  }
+  nav button {
+    min-height: 48px;
+  }
+  header {
+    margin-bottom: 14px;
+  }
+  article,
+  section {
+    scroll-margin-top: 12px;
   }
 }

@@ -1,0 +1,11 @@
+{
+  "name":"Stride · GEN 20",
+  "short_name":"Stride",
+  "id":"./",
+  "start_url":"./?home=1",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#f6f7ef",
+  "theme_color":"#103c33",
+  "icons":[{"src":"stride.png","type":"image/png","sizes":"512x512","purpose":"any maskable"}]
+}

@@ -47,6 +47,19 @@ function unpack(f) {
     result.status = p[0];
     return result;
   }
+  if (g === 6 && k === 8) {
+    const max = p[0] >> 4,
+      count = p[0] & 15;
+    if (max && count <= max && p.length === 2 + 5 * count) {
+      result.alarms = {
+        max,
+        rings: p[1],
+        slots: Array.from({ length: count }, (_, i) =>
+          Array.from(p.slice(2 + i * 5, 7 + i * 5)),
+        ),
+      };
+    }
+  }
   if (g === 0 && k === 0 && p.length >= 42)
     result.features = {
       steps: !!(p[1] & 1),
@@ -56,6 +69,11 @@ function unpack(f) {
       pressure: [2, 4].includes(p[3]),
       stress: !!(p[25] & 128),
       hrv: !!(p[41] & 64),
+      alarms: !!(p[7] & 2),
+      moveAlert: !!(p[6] & 128),
+      waterAlert: !!(p[16] & 16),
+      goalWrite: !!(p[1] & 64),
+      locate: !!(p[21] & 2 || p[28] & 8),
       interval: !!(p[36] & 128),
       sleepAuto: !!(p[39] & 2),
     };
@@ -236,3 +254,62 @@ function schedulePacket(key, enabled, start = 0, end = 1439, period = 30) {
 }
 if (typeof module !== "undefined")
   module.exports.schedulePacket = schedulePacket;
+
+function devicePacket(key, value) {
+  let payload;
+  if (key === 5 && Number.isInteger(value) && value >= 100 && value <= 100000)
+    payload = [value >>> 24, value >>> 16, value >>> 8, value];
+  else if (key === 12 && [0, 45, 60, 90].includes(value))
+    payload = [0, Number(value > 0), 0, 15, value || 45, 8, 22, 254];
+  else if (key === 33 && [0, 30, 60, 90, 120].includes(value))
+    payload = [0, Number(value > 0), (value || 60) / 15, 8, 22, 127];
+  else throw Error("Unsupported device setting.");
+  const f = Uint8Array.of(
+    223,
+    0,
+    payload.length + 5,
+    0,
+    2,
+    4,
+    key,
+    0,
+    payload.length,
+    ...payload,
+  );
+  f[3] = f.reduce((a, b) => a + b, 0) & 255;
+  return f;
+}
+if (typeof module !== "undefined") module.exports.devicePacket = devicePacket;
+
+function alarmPacket(state) {
+  const { max, rings, slots } = state;
+  if (
+    !max ||
+    slots.length > max ||
+    slots.some(
+      (a, i) =>
+        a.length !== 5 ||
+        a[0] > 23 ||
+        a[1] > 59 ||
+        (a[4] & 15) !== i ||
+        a[4] >> 6 > 1,
+    )
+  )
+    throw Error("Unsupported alarm layout. No changes sent.");
+  const data = [(max << 4) | slots.length, rings, ...slots.flat()];
+  const f = Uint8Array.of(
+    223,
+    0,
+    data.length + 5,
+    0,
+    2,
+    4,
+    16,
+    0,
+    data.length,
+    ...data,
+  );
+  f[3] = f.reduce((a, b) => a + b, 0) & 255;
+  return f;
+}
+if (typeof module !== "undefined") module.exports.alarmPacket = alarmPacket;

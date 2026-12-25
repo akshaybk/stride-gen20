@@ -2,11 +2,12 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5ef"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com/repos/akshaybk/stride-vault https://api.github.com/repos/akshaybk/stride-vault/; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css?v=5"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride"></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com/repos/akshaybk/stride-vault https://api.github.com/repos/akshaybk/stride-vault/; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Stride · GEN 20</title><link rel="stylesheet" href="style.css?v=6"><link rel="apple-touch-icon" href="stride.png"><link rel="icon" href="stride.png"><meta name="apple-mobile-web-app-title" content="Stride"><link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"></head>
 <body><main>
 <header><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#173e36"/><path d="M7 21h7l4-11 5 20 4-11h6" fill="none" stroke="#d0fa77" stroke-width="3" stroke-linejoin="round"/></svg>Stride</strong><button id="connect">Connect GEN 20</button></header>
-<nav><button data-view="home" class="on">Overview</button><button data-view="rest">Sleep</button><button data-view="trends">History</button><button data-view="settings">My band</button></nav>
+<nav><button data-view="home" class="on">Today</button><button data-view="rest">Sleep</button><button data-view="train">Train</button><button data-view="trends">History</button><button data-view="settings">My band</button></nav>
 <div id="status" role="status"></div>
 <a id="launch" hidden href="bluefy://open?url=https://akshaybk.github.io/stride-gen20/">Open in Bluefy ↗</a><section id="home">
 <div class="line"><h1 id="dayTitle">Today</h1><div class="dates"><button id="prev" aria-label="Previous day">‹</button><button id="dateLabel"></button><button id="next" aria-label="Next day">›</button></div></div>
@@ -29,9 +30,25 @@
 <article class="night"><span class="tag">TIME ASLEEP</span><div id="duration"></div><div id="timeline"></div><div id="legend"></div></article>
 <article><h2>Sleep goal</h2><div id="sleepProgress"></div><label>Target in hours<input id="sleepGoal" type="number" min="1" max="16" step="0.5" value="8"></label><button id="saveSleepGoal">Save goal</button></article>
 <article><h2>Seven nights</h2><div id="sleepWeek"></div><p id="sleepAvg"></p><div id="nights"></div></article>
-<article><h2>About these estimates</h2><p>Time asleep includes light, deep and REM sleep. Awake time and naps are separate. Wear the band overnight with sleep monitoring enabled and sync here before opening Podsfine.</p></article></section>
+<article><h2>Sleep patterns</h2><p id="restPattern"></p></article><article><h2>About these estimates</h2><p>Time asleep includes light, deep and REM sleep. Awake time and naps are separate. Wear the band overnight with sleep monitoring enabled and sync here before opening Podsfine.</p></article></section>
+<section id="train" hidden>
+<div class="line"><h1>Workout</h1><span id="sessionStatus" role="status">Ready</span></div>
+<article class="tracker">
+<div class="sports"><button data-sport="0" aria-pressed="true">Walk</button><button data-sport="1" aria-pressed="false">Run</button><button data-sport="2" aria-pressed="false">Cycle</button></div>
+<div id="elapsed">00:00:00</div><div class="tag">ACTIVE TIME</div>
+<div class="stats"><div>Distance<b id="tripLength">—</b></div><div id="tripMetric">Pace<b id="tripPace">—</b></div></div>
+<div id="trail"></div>
+<label><input id="gps" type="checkbox"> Record route with phone GPS</label>
+<small id="gpsStatus">GPS is optional. Keep Stride visible during tracking. Coordinates stay on this device unless you export a GPX file.</small>
+<div class="line"><button id="startTrip">Start walk</button><button id="finishTrip" hidden>Finish</button></div>
+</article>
+<article><h2>Training log</h2><p id="tripSummary"></p><div id="trips"></div></article>
+<article><h2>Weight journal</h2><p>Log a measurement for your selected date. Only recorded days appear in your trend.</p>
+<label>Date<input type="date" id="weightDay"></label><label>Weight in kg<input type="number" min="1" max="650" step="0.1" id="weightValue" placeholder="kg"></label>
+<button id="saveWeight">Save weight</button><div id="weightTrend"></div><p id="weightChange" role="status"></p></article>
+</section>
 <section id="trends" hidden><div class="line"><h1>History</h1><button id="pull">Sync history</button></div>
-<article><h2>Saved readings</h2><p id="coverage"></p><p>Wrong date? Use My band → Set band time. To correct a saved pulse, open its day and expand Heart rate under Daily readings.</p><details><summary>Import from Podsfine or Stride</summary><p>In Podsfine, look for a health export under Privacy. In Files, tap the ZIP to unpack it. Select the extracted health JSON files below, or a Stride backup. Only recognized readings are merged locally. Existing readings take priority.</p><input id="import" type="file" multiple><p id="importResult" role="status"></p></details></article><article><div class="line"><select id="metric" aria-label="Trend metric"><option value="steps">Steps</option><option value="distance">Distance</option><option value="energy">Energy</option><option value="pulse">Heart rate</option><option value="oxygen">SpO₂</option><option value="hrv">HRV</option><option value="stress">Stress</option><option value="temperature">Temperature</option><option value="sleep">Sleep</option></select><select id="range"><option value="7">7 days</option><option value="30">30 days</option></select></div><div id="week"></div><div id="summary"></div><div id="best"></div></article><article><h2>Daily readings</h2><p>Choose a day to open its overview.</p><input id="jump" type="date" aria-label="Open a date"><div id="history"></div></article></section>
+<article><h2>Saved readings</h2><p id="coverage"></p><p>Wrong date? Use My band → Set band time. To correct a saved pulse, open its day and expand Heart rate under Daily readings.</p><details><summary>Import from Podsfine or Stride</summary><p>In Podsfine, look for a health export under Privacy. In Files, tap the ZIP to unpack it. Select the extracted health JSON files below, or a Stride backup. Recognized readings merge locally. For duplicate step totals, the higher count wins.</p><input id="import" type="file" multiple><p id="importResult" role="status"></p></details></article><article><div class="line"><select id="metric" aria-label="Trend metric"><option value="steps">Steps</option><option value="distance">Distance</option><option value="energy">Energy</option><option value="pulse">Heart rate</option><option value="oxygen">SpO₂</option><option value="hrv">HRV</option><option value="stress">Stress</option><option value="temperature">Temperature</option><option value="sleep">Sleep</option></select><select id="range"><option value="7">7 days</option><option value="30">30 days</option></select></div><div id="week"></div><div id="summary"></div><div id="best"></div></article><article><h2>Daily readings</h2><p>Choose a day to open its overview.</p><input id="jump" type="date" aria-label="Open a date"><div id="history"></div></article></section>
 <section id="settings" hidden><h1>My band</h1><article><div class="line"><h2>GEN 20</h2><button id="sync" class="light">Sync history</button></div><p id="info"></p><p id="last"></p><p id="features"></p><button id="todaySync" class="light">Refresh today</button></article>
 <article class="vaultPanel" id="vaultPanel"><div class="line"><h2>☁ &nbsp; Encrypted backup</h2><span id="vaultBadge"></span></div>
 <p id="vaultLast"></p><p id="cloudStatus" role="status"></p>
@@ -54,10 +71,21 @@
 <button id="applySleep">Apply sleep window</button><p id="windowState"></p></div>
 <div class="setting"><label>Sleep analysis<select id="analysisMode"><option value="1">On</option><option value="0">Off</option></select></label>
 <button id="applyAnalysis">Apply auto analysis</button><p id="analysisState"></p></div>
+<div class="setting"><h3>Movement &amp; water</h3>
+<p>Daily reminders on the band, from 08:00 to 22:00. Applying a reminder replaces its previous schedule.</p>
+<label>Inactivity<select id="moveEvery"><option value="0">Off</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="90">90 minutes</option></select></label>
+<button id="applyMove">Apply move reminder</button><p id="moveState"></p>
+<label>Water<select id="waterEvery"><option value="0">Off</option><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="90">90 minutes</option><option value="120">120 minutes</option></select></label>
+<button id="applyWater">Apply water reminder</button><p id="waterState"></p>
+<button id="pushGoal" class="light">Send step goal to band</button><p id="goalState"></p>
+<button id="findBand" class="light">Find my band</button></div>
+<div class="setting" id="alarms"><h3>Band alarms</h3><button id="readAlarms" class="light">Load alarms</button><div id="alarmList"></div><p id="alarmStatus" role="status"></p></div>
 <p role="status" id="autoNotice"></p></article>
 <article><h2>Band clock</h2><p id="clockStatus" role="status">Use your phone’s local date and time for new band readings. Previously saved times stay unchanged.</p><button id="setClock">Set band time</button></article>
-<article><h2>Home Screen</h2><p>In Shortcuts, create a shortcut with the URL below and the Open URLs action. Name it Stride. Open the shortcut menu and choose Add to Home Screen.</p><input id="shortcut" readonly aria-label="Bluefy shortcut URL" value="bluefy://open?url=https://akshaybk.github.io/stride-gen20/"><a href="stride.png">Save the Stride icon ↗</a></article>
+<article id="install"><h2>Home Screen</h2><p id="appMode">Open Stride in Safari, tap Share → Add to Home Screen, enable Open as Web App and tap Add. Use that icon instead of the old Bluefy shortcut.</p>
+<p>The standalone app has separate storage. Sync your GEN 20 in Bluefy. To refresh here, import a Stride backup under History or unlock your encrypted backup in both places. Lock and unlock again to fetch changes.</p>
+<button id="bringData" class="light">Import history</button></article>
 <article><h2>Preferences</h2><label>Daily step goal<input type="number" id="target" min="100" max="100000" step="100"></label><label>Distance<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label><button id="save">Save preferences</button></article>
-<article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
+<article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. GPS coordinates are separate and excluded from backups. Export GPX files in Train before clearing storage. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
 <details><summary>Connection help &amp; accuracy</summary><p>On iPhone, open this HTTPS link in Bluefy. On Windows, use Chrome or Edge. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If the picker is empty, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
-<footer>Stride 5 · Local data · Optional encrypted backup</footer></main><script src="protocol.js?v=5"></script><script src="insights.js?v=5"></script><script src="vault.js?v=5"></script><script src="monitor.js?v=5"></script><script src="app.js?v=5"></script></body></html>
+<footer>Stride 6 · Local data · Optional encrypted backup</footer></main><script src="protocol.js?v=6"></script><script src="insights.js?v=6"></script><script src="vault.js?v=6"></script><script src="monitor.js?v=6"></script><script src="workout.js?v=6"></script><script src="app.js?v=6"></script></body></html>
