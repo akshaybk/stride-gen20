@@ -48,11 +48,23 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
         NotificationCenter.default.addObserver(self,selector:#selector(suspend),name:UIApplication.didEnterBackgroundNotification,object:nil)
         loadUI()
     }
-    @objc private func foreground(){endTask();emit("active",true)}
+    @objc private func foreground(){
+        endTask()
+        if syncExpired {
+            syncExpired=false
+            radio.stop("Sync interrupted. Reconnecting…")
+        }
+        emit("active",true)
+    }
     @objc private func suspend(){
         guard background == .invalid else{return}
-        background=UIApplication.shared.beginBackgroundTask(withName:"Finish Stride sync"){ [weak self] in self?.endTask() }
+        background=UIApplication.shared.beginBackgroundTask(withName:"Finish Stride sync"){ [weak self] in self?.expireSync() }
         emit("background",true)
+    }
+    private var syncExpired=false
+    private func expireSync(){
+        syncExpired=true
+        endTask()
     }
     private func endTask(){
         if background != .invalid {UIApplication.shared.endBackgroundTask(background);background = .invalid}

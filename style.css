@@ -1145,3 +1145,11 @@ summary {
     scroll-margin-top: 12px;
   }
 }
+.recovery{background:linear-gradient(138deg,#133e38,#255960);color:#fff}
+.recovery :is(h2,p,small){color:inherit}
+.recovery .tag,.recovery b{color:#d1fc91}
+#sleepDetails{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:.85rem}
+#sleepDetails div{border-top:1px solid #ffffff38;padding-top:10px}
+#sleepDetails b{display:block;font-size:1.34rem;font-variant-numeric:tabular-nums}
+#install input[type=checkbox]{width:20px;height:20px;accent-color:#194737;vertical-align:middle}
+@media(prefers-reduced-motion:no-preference){.recovery b{animation:riseValue .35s ease-out}@keyframes riseValue{from{opacity:0;transform:translateY(5px)}}}

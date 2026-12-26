@@ -31,6 +31,16 @@ function resumeBand(){
   if(strideInitial.known && !manualStop && !device && !document.hidden && $("reconnect").checked && !$("connect").disabled)
     connect().catch(fail);
 }
+let finishing=false;
+function finishBackground(){
+  if(!finishing)return;
+  finishing=false;
+  nativeCall("endTask").catch(console.error);
+}
+function refreshIfDue(){
+  if(!$("smartSync").checked || !ready || busy || measuring || !tx || (db.last && Date.now()-db.last<900000))return;
+  sync().catch(fail);
+}
 window.nativeEvent=(name,value)=>{
   switch(name){
     case "packet":
@@ -42,10 +52,17 @@ window.nativeEvent=(name,value)=>{
       break;
     case "location":gpsCallback?.(value);break;
     case "gpsError":gpsFailure?.({message:value});break;
-    case "active":resumeBand();break;
+    case "active":
+      finishing=false;
+      resumeBand();
+      refreshIfDue();
+      break;
     case "background":
+      finishing=true;
       save();
-      nativeCall("endTask").catch(console.error);
+      refreshIfDue();
+      if(!busy || alarmTask || pendingClock || scheduleRequest)finishBackground();
+      break;
       break;
   }
 };
@@ -54,6 +71,10 @@ window.addEventListener("error",e=>{scriptFailure=e.message+" line "+e.lineno});
 window.addEventListener("load",async()=>{
   try{
     const auto=$("reconnect"), reminder=$("reminder");
+    const smart=$("smartSync");
+    smart.checked=nativeStorage.getItem("stride-refresh")!=="false";
+    smart.onchange=()=>nativeStorage.setItem("stride-refresh",smart.checked);
+    setInterval(()=>{if(!document.hidden)refreshIfDue()},60000);
     auto.checked=nativeStorage.getItem("stride-auto")!=="false";
     auto.onchange=()=>nativeStorage.setItem("stride-auto",auto.checked);
     reminder.checked=nativeStorage.getItem("stride-notice")==="true";

@@ -401,6 +401,7 @@ function reset(message) {
   $("alarmList").replaceChildren();
   $("alarmStatus").textContent = "";
   if (scheduleRequest) {
+    scheduleRequest.done?.(false);
     scheduleRequest = null;
     $("autoNotice").textContent = "Disconnected before confirmation.";
   }
@@ -412,6 +413,7 @@ function reset(message) {
   generation++;
   clearTimeout(timeout);
   ready = busy = measuring = false;
+  finishBackground();
   tx = null;
   const old = device;
   device = null;
@@ -620,6 +622,7 @@ async function receive(f, token) {
         : "");
     statusMsg("Sync complete · " + db.report);
     save();
+    finishBackground();
     render();
   } else if (busy && !alarmTask && !scheduleRequest && !pendingClock) watch();
   if (f.liveOxygen) statusMsg("Latest SpO₂ estimate · " + f.liveOxygen + "%");

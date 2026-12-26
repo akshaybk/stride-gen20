@@ -28,6 +28,7 @@
 </section>
 <section id="rest" hidden><div class="line"><h1>Sleep</h1><input type="date" id="nightDate" aria-label="Sleep date"></div>
 <article class="night"><span class="tag">TIME ASLEEP</span><div id="duration"></div><div id="timeline"></div><div id="legend"></div></article>
+<article class="recovery"><span class="tag">RECOVERY TRENDS</span><h2 id="vsSleep"></h2><p id="vsPulse"></p><div id="sleepDetails"></div><p id="sleepBalance"></p><small>Based on recorded dates. Early morning pulse includes awake readings. These comparisons are not a readiness score.</small></article>
 <article><h2>Sleep goal</h2><div id="sleepProgress"></div><label>Target in hours<input id="sleepGoal" type="number" min="1" max="16" step="0.5" value="8"></label><button id="saveSleepGoal">Save goal</button></article>
 <article><h2>Seven nights</h2><div id="sleepWeek"></div><p id="sleepAvg"></p><div id="nights"></div></article>
 <article><h2>Sleep patterns</h2><p id="restPattern"></p></article><article><h2>About these estimates</h2><p>Time asleep includes light, deep and REM sleep. Awake time and naps are separate. Wear the band overnight with sleep monitoring enabled and sync here before opening Podsfine.</p></article></section>
@@ -62,7 +63,7 @@
 <button id="vaultOpen">Unlock &amp; back up</button> <button id="vaultForget" class="light">Forget token</button></div>
 <div id="vaultActions" hidden><button id="vaultNow">Back up now</button> <button id="vaultLock" class="light">Lock</button></div>
 <small>Unlock once per page session. Keep Stride open until the upload is confirmed. To restore on a new device, enter a fresh token and your original passphrase.</small></article>
-<article id="autoPanel"><h2>Band monitoring</h2><p id="autoHint"></p>
+<article id="autoPanel"><h2>Band monitoring</h2><p id="autoHint"></p><button id="applyTogether">Apply monitoring plan</button><p id="cadence"></p>
 <small>Choose a schedule, then apply it to your connected band. These controls show requested values, not a live readout. Set the band clock first.</small>
 <div class="setting"><h3>♥ &nbsp; Automatic heart rate</h3><label>All day<select id="period"><option value="0">Off</option><option value="10">Every 10 min</option><option value="20">Every 20 min</option><option value="30" selected>Every 30 min</option><option value="40">Every 40 min</option><option value="50">Every 50 min</option><option value="60">Every hour</option></select></label>
 <button id="applyPulse">Apply heart schedule</button><p id="pulseState"></p></div>
@@ -85,9 +86,10 @@
 <article id="install"><h2>On this iPhone</h2>
 <p><label><input type="checkbox" id="reconnect"> Reconnect when Stride opens</label></p>
 <p><label><input type="checkbox" id="reminder"> Daily sync reminder at 8 PM</label></p>
+<p><label><input type="checkbox" id="smartSync"> Automatic sync</label></p><small>Refreshes every 15 minutes while active, tries to finish when locked and catches up on return. iOS can pause background work.</small><p id="syncStamp"></p>
 <button id="forget" class="light">Forget GEN 20</button>
 <button id="bringData" class="light">Import history</button></article>
 <article><h2>Preferences</h2><label>Daily step goal<input type="number" id="target" min="100" max="100000" step="100"></label><label>Distance<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label><button id="save">Save preferences</button></article>
 <article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. GPS coordinates are separate and excluded from backups. Export GPX files in Train before clearing storage. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
 <details><summary>Connection help &amp; accuracy</summary><p>Allow Bluetooth for Stride in iPhone Settings. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If scanning fails, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
-<footer>Stride 6 · Local data · Optional encrypted backup</footer></main><script src="bridge.js"></script><script src="protocol.js"></script><script src="insights.js"></script><script src="vault.js"></script><script src="monitor.js"></script><script src="workout.js"></script><script src="app.js"></script></body></html>
+<footer>Stride iOS 1.1 · Local data · Optional encrypted backup</footer></main><script src="bridge.js"></script><script src="protocol.js"></script><script src="insights.js"></script><script src="vault.js"></script><script src="monitor.js"></script><script src="workout.js"></script><script src="app.js"></script></body></html>

@@ -18,6 +18,7 @@ function finishSchedule(message, ok = false) {
     save();
   }
   scheduleRequest = null;
+  request.done?.(ok);
   busy = false;
   $("autoNotice").textContent = message;
   statusMsg(message);
@@ -44,6 +45,13 @@ function scheduleStatus() {
   $("applyPulse").disabled = !can || !features.heart;
   $("applySleep").disabled = !can || !features.sleepSettings;
   $("applyAnalysis").disabled = !can || !features.sleepAuto;
+  $("applyTogether").disabled = !can || ![11,7,76].some(k=>!$(controls[k][0]).disabled);
+  const pulses=records(day(),"pulse");
+  const gaps=pulses.slice(1).map((x,i)=>x.t-pulses[i].t).filter(t=>t>=60);
+  $("cadence").textContent = pulses.length+" pulse samples today"+(gaps.length>=3
+    ? " · Median gap "+Math.round(midpoint(gaps)/60)+" min · Longest "+Math.round(Math.max(...gaps)/60)+" min. Includes manual readings."
+    : " · More samples needed to check spacing.");
+  $("syncStamp").textContent=db.last?"Last completed sync · "+new Date(db.last).toLocaleString():"No completed sync yet.";
   $("autoHint").textContent = !ready
     ? "Connect your GEN 20 to check support."
     : (features.interval
@@ -60,7 +68,7 @@ function scheduleStatus() {
       : "No acknowledgment saved.";
   }
 }
-async function applySchedule(key) {
+function planStep(key) {
   if (!ready || busy || measuring || $(controls[key][0]).disabled) return;
   let packet, label;
   try {
@@ -102,6 +110,12 @@ async function applySchedule(key) {
     $("autoNotice").textContent = e.message;
     return;
   }
+  return {key,label,packet};
+}
+async function applySchedule(key) {
+  const plan=(key?[key]:[11,7,76]).filter(k=>!$(controls[k][0]).disabled).map(planStep);
+  if(!plan.length || plan.some(x=>!x))return;
+  const label=plan.map(x=>x.label).join(" · ");
   if (
     !confirm(
       "Apply to the connected GEN 20? " +
@@ -110,7 +124,16 @@ async function applySchedule(key) {
     )
   )
     return;
-  const request = { key, label };
+  const session=generation;
+  for(const step of plan){
+    if(session!==generation || busy || measuring || !ready)return;
+    const ok=await new Promise(done=>sendPlanStep(step,done));
+    if(!ok)return;
+  }
+  $("autoNotice").textContent="Band acknowledged "+plan.length+" setting(s). Check the next sync for readings.";
+}
+async function sendPlanStep({key,label,packet},done){
+  const request = { key, label, done };
   scheduleRequest = request;
   busy = true;
   render();
@@ -176,6 +199,7 @@ function renderGoals() {
   }
 }
 function setupMonitoring() {
+  $("applyTogether").onclick=()=>applySchedule();
   $("readAlarms").onclick = () => requestAlarms();
   $("findBand").onclick = async () => {
     if (!ready || busy || measuring || !db.features?.locate) return;

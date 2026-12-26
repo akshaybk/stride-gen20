@@ -81,6 +81,7 @@ function sleepView() {
   renderGoals();
   const d = $("nightDate").value || selected,
     s = sleepData(d);
+  renderRecovery(d,s);
   $("duration").textContent = durationText(s.total);
   $("timeline").replaceChildren();
   $("legend").replaceChildren();
@@ -598,4 +599,53 @@ function editPulse(x) {
       ":" +
       pad(original.t % 60),
   );
+}
+
+function midpoint(values) {
+  const sorted=values.slice().sort((a,b)=>a-b);
+  const n=sorted.length;
+  return n ? (sorted[(n-1)>>1]+sorted[n>>1])/2 : null;
+}
+function morningPulse(date){
+  const hours=new Map();
+  for(const r of records(date,"pulse")){
+    if(r.t<0 || r.t>=21600 || !r.values[0])continue;
+    const h=Math.floor(r.t/3600);
+    if(!hours.has(h))hours.set(h,[]);
+    hours.get(h).push(r.values[0]);
+  }
+  return hours.size>=3 ? Math.round(midpoint([...hours.values()].map(midpoint))) : null;
+}
+function renderRecovery(d,s){
+  const previous=Array.from({length:14},(_,i)=>day(-i-1,at(d)));
+  const nights=previous.map(x=>sleepData(x).total).filter(Boolean);
+  const pulses=previous.map(morningPulse).filter(Boolean);
+  function compare(value,baseline,unit){
+    if(baseline.length<3)return " · "+baseline.length+"/3 prior dates for comparison";
+    const diff=Math.round(value-midpoint(baseline));
+    return " · "+(diff?(diff>0?"+":"")+diff+" "+unit+" vs":"Matches")+" median of "+baseline.length+" prior dates";
+  }
+  $("vsSleep").textContent=s.total?"Sleep"+compare(s.total,nights,"min"):"Waiting for sleep data";
+  const pulse=morningPulse(d);
+  $("vsPulse").textContent=pulse?"00–06 h · "+pulse+" bpm"+compare(pulse,pulses,"bpm"):"Pulse trend needs readings in three different hours between midnight and 6 AM.";
+  const blocks=s.blocks.filter(b=>[1,2,3].includes(b.type));
+  let longest=0,run=0,last=null;
+  for(const b of blocks){
+    run=(last===b.t?run:0)+b.length;
+    longest=Math.max(run,longest);last=b.end;
+  }
+  const details=$("sleepDetails");
+  details.replaceChildren();
+  if(blocks.length){
+    for(const [title,value] of [
+      ["First sleep",clockText(blocks[0].t)],["Last sleep end",clockText(last)],
+      ["Longest stretch",durationText(longest)],["Awake time",durationText(s.minutes[5])]
+    ]){
+      const cell=document.createElement("div"),number=document.createElement("b");
+      cell.textContent=title;number.textContent=value;cell.append(number);details.append(cell);
+    }
+  }else details.textContent=s.conflict?"Overlapping stages excluded.":"Timing requires sleep stages from your band.";
+  const week=[s.total,...previous.slice(0,6).map(x=>sleepData(x).total)].filter(Boolean);
+  const short=week.reduce((a,v)=>a+Math.max(0,(db.sleepGoal||8)*60-v),0);
+  $("sleepBalance").textContent=week.length?week.length+"/7 nights recorded · "+durationText(short)+" total below nightly goals. Missing nights excluded.":"No nights recorded this week.";
 }
