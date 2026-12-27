@@ -7,7 +7,7 @@ enum VaultKeychain {
     static var query:[String:Any] {
         [kSecClass as String:kSecClassGenericPassword,
          kSecAttrService as String:"io.github.akshaybk.stride.vault",
-         kSecAttrAccount as String:name]
+         kSecAttrAccount as String:ProcessInfo.processInfo.arguments.contains("--smoke-test") ? "stride-self-test" : name]
     }
     static func read()->String? {
         var q=query

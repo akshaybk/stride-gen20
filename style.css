@@ -1235,3 +1235,54 @@ footer strong{justify-content:center;color:inherit;margin-bottom:6px}
  @keyframes revealPin{from{opacity:.35;transform:translateY(5px)}}
  @keyframes growWeek{from{transform:scaleY(.15)}}
 }
+
+/* Stride 1.4 */
+#focusDeck{position:relative;isolation:isolate;overflow:hidden;padding:18px 20px 20px;margin:0 0 15px;border-radius:24px;background:linear-gradient(120deg,#143932,#245947);color:#f4fff9;--tone:#d2f986}
+#focusDeck[data-mode=sleep]{background:linear-gradient(115deg,#2a2850,#4c4882);--tone:#d3c6ff}
+#focusDeck[data-mode=training]{background:linear-gradient(115deg,#15364a,#19515f);--tone:#96edeb}
+#focusDeck[data-mode=records]{background:linear-gradient(115deg,#482e30,#733e34);--tone:#ffcb94}
+#focusDeck:before{content:"";position:absolute;inset:-80px -65px auto auto;width:220px;height:220px;border:1px solid #ffffff30;border-radius:50%;box-shadow:0 0 0 22px #ffffff08,0 0 0 44px #ffffff06;z-index:-1}
+#focusDeck .tag{color:var(--tone);font-size:10px;letter-spacing:1.5px}
+#nextFocus{border:1px solid #ffffff3b;background:#ffffff14;font-size:12px;padding:7px 12px;min-height:36px}
+#focusValue{display:block;font-size:clamp(21px,5.8vw,30px);letter-spacing:-.7px;margin:3px 0}
+#focusDeck #focusText{color:#e3efe9;font-size:13px;line-height:1.45;margin:0;width:65%}
+#focusBars{position:absolute;right:18px;bottom:22px;display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;width:27%;height:44px}
+#focusBars i{flex:1;max-width:11px;border-radius:8px;background:#ffffff66;transform-origin:bottom}
+#focusBars .reached,#focusBars i:last-child:not(.absent){background:var(--tone)}
+#focusBars .absent{opacity:.45}
+#trainGoal{width:88px}
+#widgetHelp{margin:18px 0}
+#personal label{gap:12px;margin:14px 0}
+#personal input[type=checkbox]{width:22px;height:22px;accent-color:#4a9568;flex:none}
+#personal .alertRow label{margin:0}
+#vaultPanel button{margin-bottom:6px}
+#accessFile{max-width:100%;font-size:13px}
+#lapLog{font:500 13px/1.8 ui-monospace,monospace;margin-top:10px}
+#splitTrip{margin-top:12px}
+html.glass{--pane:#fcfffbd4;--edge:#ffffffd9;--glow:#9bedd289;--glow2:#bdb5fd70;--gleam:#ffffff95;--lift:0 9px 28px #24453612}
+html.dark.glass{--pane:#132c29d9;--edge:#ccfff432;--glow:#226a607d;--glow2:#6359855c;--gleam:#ffffff17;--lift:0 12px 32px #030b0b33}
+.glass body{background:transparent;isolation:isolate}
+.glass body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(90% 60% at 6% 5%,var(--glow),transparent),radial-gradient(85% 60% at 100% 60%,var(--glow2),transparent),var(--paper);pointer-events:none}
+.glass body article:not(.hero,.recovery,.night,.tracker,#vaultPanel,#report),.glass body nav,.glass body .quick button{
+  background:linear-gradient(130deg,var(--gleam),transparent 40%),var(--pane);
+  border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--gleam),var(--lift);
+  -webkit-backdrop-filter:blur(19px) saturate(155%);backdrop-filter:blur(19px) saturate(155%);
+}
+.glass #snap button,.glass #focusDeck,.glass .hero,.glass .night,.glass .tracker,.glass .recovery,.glass #report{box-shadow:inset 0 1px 0 #ffffff62,inset 0 0 0 1px #ffffff24,var(--lift)}
+.glass body nav{box-shadow:inset 0 1px 0 var(--gleam),0 9px 28px #081b2136}
+.glass nav:before{box-shadow:inset 0 1px 2px #ffffff45,0 4px 12px #0e352f1c}
+@media(prefers-reduced-transparency:reduce){
+ .glass body{--pane:var(--paper)}
+ .glass body :is(nav,article,.quick button){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media(prefers-reduced-motion:no-preference){
+ #focusBars i{animation:growWeek .42s cubic-bezier(.2,.84,.3,1)}
+ #focusDeck:before{animation:haloIn .6s ease-out}
+ @keyframes haloIn{from{opacity:.2;transform:scale(.72)}}
+ #arc{transition:stroke-dasharray .75s cubic-bezier(.25,.85,.28,1),opacity .28s}
+ #timeline .phase{transform-origin:left;animation:phaseReveal .4s ease-out}
+ @keyframes phaseReveal{from{opacity:.3;transform:scaleX(.75)}}
+ #lapLog:not(:empty),#accessStatus,#matches button{animation:revealPin .25s ease-out}
+}
+html.calm *,html.calm *::after,html.calm *::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

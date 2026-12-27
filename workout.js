@@ -142,6 +142,7 @@ function pauseTrip() {
   if (!trip?.since) return;
   trip.ms += Math.max(0, Date.now() - trip.since);
   trip.since = 0;
+  liveTimer("pause");
   stopTracking();
   keepDraft();
   paintTrip();
@@ -159,6 +160,7 @@ function toggleTrip() {
       points: [],
     };
   trip.since = now;
+  liveTimer("start");
   keepDraft();
   if (trip.gps) {
     $("gpsStatus").textContent = "Waiting for phone GPS…";
@@ -197,6 +199,9 @@ function paintTrip() {
       : "Resume"
     : "Start " + sports[sport].toLowerCase();
   $("finishTrip").hidden = !trip;
+  $("splitTrip").hidden=!trip?.since;
+  $("splitTrip").disabled=s<=(trip?.laps?.at(-1)?.[0]||0)||(trip?.laps?.length||0)>=199;
+  $("lapLog").textContent=trip?.laps?.length?lapText(trip.laps).slice(-3).join(" · "):"";
   $("gps").disabled = !!trip;
   $("tripLength").textContent = trip?.gps ? distanceText(trip.m) : "—";
   $("tripMetric").firstChild.nodeValue = sport === 2 ? "Speed" : "Pace";
@@ -219,6 +224,11 @@ function finishTrip() {
     t,
     values: [sport, Math.max(1, secondsActive()), Math.round(trip.m)],
   };
+  if(trip.laps?.length){
+    row.laps=trip.laps.slice();
+    if(row.laps.at(-1)[0]<row.values[1])row.laps.push([row.values[1],row.values[2]]);
+  }
+  liveTimer("end");
   const key = "trip-" + t;
   if (trip.points.length) {
     try {
@@ -263,6 +273,7 @@ function exportRoute(d, points) {
   nativeShare(a);
 }
 function clearRoutes() {
+  liveTimer("end");
   stopTracking();
   trip = null;
   nativeStorage.removeItem(draftName);
@@ -302,6 +313,11 @@ function renderTraining() {
         " start" +
         (m ? " · " + rateText(mode, m, sec) : " · Timer only");
       item.append(info);
+      if(r.laps?.length){
+        for(const str of lapText(r.laps)){
+          const line=document.createElement("div");line.textContent=str;item.append(line);
+        }
+      }
       const path = "stride-route-" + date + "-" + r.t;
       if (nativeStorage.getItem(path)) {
         const route = document.createElement("div"),
@@ -338,7 +354,25 @@ function renderTraining() {
       (a.length > 1 ? " · " + (a.at(-1) - a[0]).toFixed(1) + " kg change" : "");
   } else $("weightChange").textContent = "No entries yet.";
 }
+function liveTimer(action){
+  if(!strideInitial.widgets || (action!=="end" && nativeStorage.getItem("stride-live")!=="true"))return;
+  nativeCall("live",{action,title:sports[sport],elapsed:secondsActive()}).catch(console.error);
+}
+function lapText(laps){
+  return laps.map(([s,m],i)=>{
+    const [prev,dist]=laps[i-1]||[0,0];
+    return "Lap "+(i+1)+" · "+elapsedText(s-prev)+(m>dist?" · "+distanceText(m-dist):"");
+  });
+}
 function setupTraining() {
+  liveTimer("end");
+  $("splitTrip").onclick=()=>{
+    if(!trip?.since||$("splitTrip").disabled)return;
+    const laps=trip.laps??=[];
+    const now=secondsActive();
+    if(now<=(laps.at(-1)?.[0]||0))return;
+    laps.push([now,Math.round(trip.m)]);keepDraft();paintTrip();
+  };
   for (const b of document.querySelectorAll("[data-sport]"))
     b.onclick = () => {
       if (!trip) {

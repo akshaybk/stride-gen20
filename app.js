@@ -73,6 +73,8 @@ function bars(id, data, left, right) {
     "</span></div>";
 }
 function show(view) {
+  const prev=document.querySelector("nav .on")?.dataset.view;
+  if(prev!==view)transitionIn($(view),true);
   if (view === "train") $("weightDay").value = selected;
   if (view === "rest") $("nightDate").value = selected;
   for (const b of document.querySelectorAll("nav button")) {
@@ -93,6 +95,7 @@ function show(view) {
   render();
 }
 function choose(d) {
+  if(selected!==d)transitionIn($("snap"));
   selected = d;
   $("note").value = db.days[d]?.note || "";
   show("home");
@@ -235,6 +238,7 @@ function render() {
   scheduleStatus();
   renderMonth();
   renderStudio();
+  paintFocus();
   renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
   $("measure").hidden = !window.strideInitial;
@@ -273,7 +277,7 @@ $("saveNote").onclick = () => {
   save();
   render();
 };
-$("erase").onclick = () => {
+$("erase").onclick = async () => {
   if (tx) return statusMsg("Disconnect before clearing data.");
   if (vault.working()) return statusMsg("Wait for the backup to finish first.");
   if (
@@ -282,7 +286,7 @@ $("erase").onclick = () => {
     )
   ) {
     vault.lock();
-    nativeStorage.removeItem("stride-vault-access-v1");
+    try{await vault.forget()}catch(e){return statusMsg(e.message)}
     nativeStorage.removeItem("stride-vault-last");
     clearRoutes();
     db = empty();

@@ -100,7 +100,31 @@ const vault = (() => {
         "Backup stopped. Expected a private stride-vault repository.",
       );
   }
+  let imported=null, replacing=false;
+  function accessState(){
+    const has=!!nativeStorage.getItem(savedKey);
+    $("tokenEntry").hidden=(has&&!replacing)||!!imported;
+    $("vaultToken").disabled=$("tokenEntry").hidden;
+    $("changeToken").hidden=!has||!!imported;
+    $("changeToken").textContent=replacing?"Use saved token":"Replace token";
+    $("cancelAccess").hidden=!imported;
+    $("accessFile").disabled=opening||writing;
+    $("changeToken").disabled=opening||writing;
+    $("cancelAccess").disabled=opening||writing;
+    $("vaultForget").hidden=!has;
+    $("exportAccess").hidden=!has;
+    $("accessStatus").textContent=imported?"Access file selected. Enter the original passphrase.":has?
+      (strideInitial.keychain?"Encrypted token saved in iPhone Keychain.":"Encrypted token saved locally. Keychain unavailable. Save an access file."):"No saved token. Restore an access file or enter a token once.";
+  }
+  async function remember(value){
+    const secured=await nativeCall("put",{key:savedKey,value});
+    if(value===null)delete nativeStorage[savedKey];else nativeStorage[savedKey]=value;
+    strideInitial.keychain=value!==null && secured===true;
+    imported=null;replacing=false;$("accessFile").value="";
+    accessState();
+  }
   function announce(msg) {
+    accessState();
     $("cloudStatus").textContent = msg;
     $("vaultBadge").textContent = writing
       ? "Saving…"
@@ -201,14 +225,15 @@ const vault = (() => {
     opening = true;
     announce("Checking private repository…");
     const password = $("vaultPass").value;
-    let token = $("vaultToken").value.trim();
+    let token = $("vaultToken").disabled ? "" : $("vaultToken").value.trim();
     try {
       if (!crypto.subtle)
         throw Error("This browser does not support local encryption.");
       if (password.length < 16)
         throw Error("Use a passphrase of at least 16 characters.");
-      if (!token && nativeStorage.getItem(savedKey)) {
-        const env = JSON.parse(nativeStorage.getItem(savedKey));
+      if(replacing && !token)throw Error("Enter the new token or choose Use saved token.");
+      if (!token && (imported || nativeStorage.getItem(savedKey))) {
+        const env = imported || JSON.parse(nativeStorage.getItem(savedKey));
         token = await unseal(
           await derive(password, raw(env.salt)),
           env,
@@ -262,7 +287,7 @@ const vault = (() => {
         $("units").value = db.units;
         render();
       }
-      nativeStorage.setItem(savedKey, wrapped);
+      await remember(wrapped);
       $("vaultPass").value =
         $("vaultRepeat").value =
         $("vaultToken").value =
@@ -283,10 +308,31 @@ const vault = (() => {
     $("vaultOpen").onclick = open;
     $("vaultNow").onclick = upload;
     $("vaultLock").onclick = lock;
-    $("vaultForget").onclick = () => {
-      nativeStorage.removeItem(savedKey);
-      lock();
-      announce("Saved token removed from this browser.");
+    $("changeToken").onclick=()=>{
+      replacing=!replacing;$("vaultToken").value="";accessState();
+    };
+    $("exportAccess").onclick=async()=>{
+      try{
+        const envelope=JSON.parse(nativeStorage.getItem(savedKey));
+        await nativeCall("share",{name:"stride-access.json",text:JSON.stringify({format:"stride-access-1",envelope})});
+      }catch(e){announce(e.message)}
+    };
+    $("cancelAccess").onclick=()=>{imported=null;$("accessFile").value="";accessState()};
+    $("accessFile").onchange=async()=>{
+      const file=$("accessFile").files[0];if(!file||opening||writing)return;
+      imported=null;
+      try{
+        if(file.size>16384)throw Error();
+        const obj=JSON.parse(await file.text()),env=obj.envelope;
+        if(obj.format!=="stride-access-1"||env.version!==1||raw(env.iv).length!==12||raw(env.salt).length!==16||raw(env.data).length<16)throw Error();
+        imported=env;replacing=false;$("vaultToken").value="";
+        announce("Unlock to verify the access file.");
+      }catch{$("accessFile").value="";announce("Choose a valid Stride access file.")}
+    };
+    $("vaultForget").onclick=async()=>{
+      if(!confirm("Remove saved GitHub access from this iPhone and its Keychain?"))return;
+      try{await remember(null);lock();announce("Saved token removed from this iPhone.")}
+      catch(e){announce(e.message)}
     };
     addEventListener("online", () => {
       if (session && pending) upload();
@@ -300,5 +346,5 @@ const vault = (() => {
         : "Set up encrypted backups or restore an existing one.",
     );
   }
-  return { setup, changed, lock, upload, working: () => opening || writing };
+  return { setup, changed, lock, upload, forget:()=>remember(null), working: () => opening || writing };
 })();

@@ -39,8 +39,6 @@ file "$out/Stride"
 if [[ "$sdk" = iphoneos ]]; then
   codesign --remove-signature "$out/Stride" 2>/dev/null || true
   (cd build && zip -qr Stride.ipa Payload && unzip -tq Stride.ipa && shasum -a 256 Stride.ipa)
-else
-  :
 fi
 ext="$out/PlugIns/StrideWidgets.appex"
 mkdir -p "$ext"

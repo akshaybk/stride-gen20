@@ -408,6 +408,9 @@ function mergeHistory(input, target) {
       key = kind + "-" + t;
     if (!rows[key] || (kind === "hour" && rows[key].values[0] < values[0])) {
       rows[key] = { kind, t, day: d, values };
+      if(kind==="trip" && Array.isArray(source?.laps) && source.laps.length<=200 &&
+        source.laps.every((v,i,a)=>Array.isArray(v)&&v.length===2&&v.every(Number.isInteger)&&v[0]>(a[i-1]?.[0]??0)&&v[0]<=values[1]&&v[1]>=(a[i-1]?.[1]??0)&&v[1]<=values[2]))
+        rows[key].laps=source.laps;
       if (source?.source === "phone") rows[key].source = "phone";
       if (
         validDay(source?.original?.day) &&

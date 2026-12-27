@@ -43,6 +43,11 @@ function refreshIfDue(){
 }
 window.nativeEvent=(name,value)=>{
   switch(name){
+    case "navigate":
+      if(["home","rest","train","trends","settings"].includes(value)){
+        show(value);window.scrollTo(0,0);
+      }
+      break;
     case "packet":
       try{device?.feed(Uint8Array.from(atob(value),c=>c.charCodeAt(0)))}catch(e){fail(e)}
       break;
@@ -64,7 +69,6 @@ window.nativeEvent=(name,value)=>{
       refreshIfDue();
       if(!busy || alarmTask || pendingClock || scheduleRequest)finishBackground();
       break;
-      break;
   }
 };
 let scriptFailure;
@@ -73,10 +77,19 @@ window.addEventListener("load",async()=>{
   try{
     const auto=$("reconnect");
     setupPersonal();
+    setupExtras();
     const smart=$("smartSync");
     smart.checked=nativeStorage.getItem("stride-refresh")!=="false";
     smart.onchange=()=>nativeStorage.setItem("stride-refresh",smart.checked);
-    setInterval(()=>{if(!document.hidden)refreshIfDue()},60000);
+    let todayKey=day();
+    setInterval(()=>{
+      if(document.hidden)return;
+      if(todayKey!==day()){
+        if(selected===todayKey && !$("home").hidden && $("note").value===(db.days[selected]?.note||""))choose(day());
+        todayKey=day();
+      }
+      paintFocus();refreshIfDue();
+    },60000);
     auto.checked=nativeStorage.getItem("stride-auto")!=="false";
     auto.onchange=()=>nativeStorage.setItem("stride-auto",auto.checked);
     $("forget").onclick=async()=>{
@@ -107,7 +120,26 @@ window.addEventListener("load",async()=>{
         if(original)db.days[selected]=original;else delete db.days[selected];
         render();
       }
-      await nativeCall("smoke",{result:"PASS navigation, protocol, SQLite, calendar, appearance and notification cancellation"});
+      let credentialTest="mock";
+      if(window.CanvasRenderingContext2D){
+        if(!strideInitial.widgets)throw Error("Missing extension");
+        const key="stride-vault-access-v1";
+        if(!strideInitial.data[key]){
+          const ok=await nativeCall("put",{key,value:"simulator-fixture"});
+          credentialTest=ok?"verified Keychain readback":"SQLite fallback";
+          if(ok)await nativeCall("put",{key,value:null});
+        }
+        if(!$("glass").checked)$("glass").click();
+        if(!document.documentElement.classList.contains("glass"))throw Error("Glass transition");
+        $("glass").click();
+        for(const v of ["training","records","sleep","pace"]){
+          $("focusChoice").value=v;$("focusChoice").onchange();
+          if($("focusBars").children.length!==7)throw Error("Dashboard data");
+        }
+        window.nativeEvent("navigate","train");
+        if($("train").hidden)throw Error("Shortcut routing");
+      }
+      await nativeCall("smoke",{result:"PASS widgets, themes, routing, SQLite and "+credentialTest});
     }else resumeBand();
   }catch(e){
     if(strideInitial.smoke)await nativeCall("smoke",{result:"FAIL "+e.message});
@@ -227,4 +259,95 @@ function renderMonth(){
     if(!i)cell.onclick();
   }
   $("mapSummary").textContent=count?hits+" goals in "+count+" recorded days · Avg "+fmt(Math.round(sum/count)):"Sync or import readings to fill this calendar.";
+}
+
+function transitionIn(node,stagger=false){
+  if(!node?.animate || document.documentElement.classList.contains("calm") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+  const items=stagger?[...node.children].filter(el=>!el.hidden).slice(0,7):[node];
+  for(const [i,item] of items.entries()){
+    item.animate([{opacity:.35,transform:"translateY(9px) scale(.989)"},{opacity:1,transform:"none"}],
+      {duration:320,delay:i*28,easing:"cubic-bezier(.2,.8,.26,1)",fill:"backwards"});
+  }
+}
+function applyLook(){
+  const root=document.documentElement;
+  root.classList.toggle("glass",nativeStorage.getItem("stride-glass")==="true");
+  root.classList.toggle("calm",nativeStorage.getItem("stride-motion")==="less");
+}
+applyLook();
+function setupExtras(){
+  const glass=$("glass"),motion=$("motion"),choice=$("focusChoice"),target=$("trainGoal"),live=$("liveTrip");
+  glass.checked=nativeStorage.getItem("stride-glass")==="true";
+  motion.value=nativeStorage.getItem("stride-motion")||"system";
+  glass.onchange=()=>{nativeStorage.setItem("stride-glass",glass.checked);applyLook();transitionIn($("personal"))};
+  motion.onchange=()=>{nativeStorage.setItem("stride-motion",motion.value);applyLook()};
+  target.value=nativeStorage.getItem("stride-training-goal")||"150";
+  target.onchange=()=>{
+    if(!target.value||!target.checkValidity()){target.value=nativeStorage.getItem("stride-training-goal")||"150";return}
+    nativeStorage.setItem("stride-training-goal",target.value);paintFocus();
+  };
+  choice.value=nativeStorage.getItem("stride-focus")||"pace";
+  choice.onchange=()=>{nativeStorage.setItem("stride-focus",choice.value);paintFocus();transitionIn($("focusDeck"))};
+  $("nextFocus").onclick=()=>{choice.selectedIndex=(choice.selectedIndex+1)%4;choice.onchange()};
+  $("widgetInfo").textContent=strideInitial.widgets?
+    "Add Stride from your iPhone widget gallery. Pick the small Day dial, circular Lock Screen dial or medium Quick launch. Live timers require iOS 16.2 or later.":
+    "This installation has no widget extension. To use iPhone widgets, sign Stride-Widgets.ipa with extensions retained. Today widgets work in either edition.";
+  $("liveLabel").hidden=!strideInitial.widgets;
+  live.checked=nativeStorage.getItem("stride-live")==="true";
+  live.onchange=()=>{nativeStorage.setItem("stride-live",live.checked);if(!live.checked)liveTimer("end");else if(trip?.since)liveTimer("start")};
+  document.addEventListener("toggle",e=>{if(e.target.tagName==="DETAILS"&&e.target.open)transitionIn(e.target)},true);
+  document.addEventListener("click",e=>{
+    const b=e.target.closest?.("button");
+    if(b && !b.disabled && b.animate && !document.documentElement.classList.contains("calm") && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+      b.animate([{scale:".965"},{scale:"1.015"},{scale:"1"}],{duration:225,easing:"ease-out"});
+  });
+  paintFocus();
+}
+function paintFocus(){
+  const deck=$("focusDeck"),mode=nativeStorage.getItem("stride-focus")||"pace";
+  deck.hidden=mode==="off";
+  if(deck.hidden||$("home").hidden)return;
+  const dates=Array.from({length:7},(_,i)=>day(i-6,at(selected)));
+  let values=dates.map(d=>totals(d)?.[0]??null);
+  let title,number,detail,goal=db.goal;
+  if(mode==="training"){
+    title="Training · 7 days";
+    goal=Number(nativeStorage.getItem("stride-training-goal")||150);
+    values=dates.map(d=>records(d,"trip").reduce((sum,r)=>sum+r.values[1],0)/60);
+    const minutes=Math.floor(values.reduce((a,b)=>a+b,0));
+    number=minutes+" / "+goal+" min";
+    detail=values.filter(v=>v>0).length+" active days · "+(minutes>=goal?"Target reached":(goal-minutes)+" min left")+" in Stride workouts";
+  }else if(mode==="sleep"){
+    title="Sleep balance · 7 nights";
+    goal=(db.sleepGoal||8)*60;
+    values=dates.map(d=>sleepData(d).total);
+    const known=values.filter(Boolean);
+    number=known.length?durationText(Math.round(mean(known))):"No nights yet";
+    detail=known.length?"Average across "+known.length+" nights · "+known.filter(n=>n>=goal).length+" met your goal":"Sync sleep records to see your trend.";
+  }else if(mode==="records"){
+    title="Personal best · 7 days";
+    const best=Math.max(...values);
+    number=values.some(v=>v!==null)?best.toLocaleString()+" steps":"No readings";
+    detail=values.includes(best)?label(dates[values.indexOf(best)])+" · "+values.filter(v=>v!=null).length+" recorded days":"Sync activity to see your best day.";
+  }else{
+    title="Step pace · 7 days";
+    const today=values.at(-1),recent=values.slice(0,-1).filter(v=>v!==null);
+    number=today==null?"No step total":today>=goal?"Goal reached":(goal-today).toLocaleString()+" to go";
+    const hours=(1440-new Date().getHours()*60-new Date().getMinutes())/60;
+    detail=today!=null && today<goal && selected===day()?Math.ceil((goal-today)/hours).toLocaleString()+" steps/hour to reach your goal by midnight":
+      recent.length?"Previous recorded days averaged "+Math.round(mean(recent)).toLocaleString()+" steps.":"Sync daily readings to compare your pace.";
+  }
+  const stamp=JSON.stringify([mode,selected,number,detail,values,goal]);
+  if(deck.dataset.key===stamp)return;
+  deck.dataset.key=stamp;deck.dataset.mode=mode;
+  $("focusLabel").textContent=title;$("focusValue").textContent=number;$("focusText").textContent=detail;
+  const bars=$("focusBars");bars.replaceChildren();
+  const max=Math.max(goal,...values);
+  values.forEach((v,i)=>{
+    const bar=document.createElement("i");
+    bar.style.height=(v==null?2:Math.max(4,v/max*42))+"px";
+    bar.className=v==null?"absent":v>=goal?"reached":"";
+    bar.title=label(dates[i])+" · "+(v==null?"No data":mode==="sleep"?durationText(v):Math.round(v)+(mode==="training"?" min":" steps"));
+    bars.append(bar);
+  });
 }
