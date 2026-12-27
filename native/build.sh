@@ -12,7 +12,7 @@ if [[ "$sdk" = iphonesimulator ]]; then
   platform=iPhoneSimulator
 fi
 mkdir -p "$out/ui" build/Assets.xcassets/AppIcon.appiconset
-cp index.html style.css app.js workout.js insights.js vault.js monitor.js protocol.js stride.png native/bridge.js "$out/ui/"
+cp index.html style.css tools.js app.js workout.js insights.js vault.js monitor.js protocol.js stride.png native/bridge.js "$out/ui/"
 cp native/Info.plist "$out/"
 plutil -replace CFBundleSupportedPlatforms.0 -string "$platform" "$out/Info.plist"
 plutil -replace CFBundleVersion -string "${GITHUB_RUN_NUMBER:-1}" "$out/Info.plist"

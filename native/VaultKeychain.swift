@@ -19,7 +19,7 @@ enum VaultKeychain {
     static func put(_ encrypted:String?) -> Bool {
         guard let encrypted else{
             let code=SecItemDelete(query as CFDictionary)
-            return code==errSecSuccess || code==errSecItemNotFound
+            return code==errSecSuccess || code==errSecItemNotFound || code==errSecMissingEntitlement
         }
         let data=Data(encrypted.utf8)
         let changes:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]

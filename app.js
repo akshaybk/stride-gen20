@@ -187,6 +187,7 @@ function render() {
         ? Object.keys(r.rows).length + " readings"
         : "",
       r.note ? "Journal" : "",
+      r.manual ? "Daily log" : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -288,6 +289,7 @@ $("erase").onclick = async () => {
     vault.lock();
     try{await vault.forget()}catch(e){return statusMsg(e.message)}
     nativeStorage.removeItem("stride-vault-last");
+    window.strideTools?.clear();
     clearRoutes();
     db = empty();
     nativeStorage.removeItem("stride-pins");
@@ -316,6 +318,7 @@ $("export").onclick = () => {
           ...Array(5 - x.values.length).fill(""),
         ].join(","),
       );
+    window.strideTools?.csv(rows,d,r.manual);
     if (r.note)
       rows.push(d + ",note,,\"'" + r.note.replaceAll('"', '""') + '",,');
   }

@@ -423,6 +423,16 @@ function mergeHistory(input, target) {
   if (input?.format === "stride-3") {
     for (const [d, x] of Object.entries(input.days)) {
       if (!validDay(d)) continue;
+      if(x.manual && window.strideTools){
+        const validated=window.strideTools.validate(x.manual);
+        if(Object.keys(validated).length){
+          const dest=bucket(d);
+          dest.manual??={};
+          for(const [key,value] of Object.entries(validated)){
+            if(!Object.hasOwn(dest.manual,key)){dest.manual[key]=value;count++}
+          }
+        }
+      }
       if (x.note && typeof x.note === "string" && !target[d]?.note) {
         bucket(d).note = x.note.slice(0, 500);
         count++;
@@ -571,7 +581,7 @@ function editPulse(x) {
   const next = JSON.parse(JSON.stringify(db));
   const from = next.days[x.day];
   delete from.rows["pulse-" + x.t];
-  if (!from.note && !from.total && !Object.keys(from.rows).length)
+  if (!from.manual && !from.note && !from.total && !Object.keys(from.rows).length)
     delete next.days[x.day];
   const original = x.original || { day: x.day, t: x.t };
   const id = pulseKey({ ...original, values: x.values });

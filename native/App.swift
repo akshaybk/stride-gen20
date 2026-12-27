@@ -28,6 +28,7 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
         pageReady=true
         if let tab=destination {destination=nil;navigate(tab)}
     }
+    private var timerVersion=0
     private let radio=Band()
     private var store:Store!
     private var web:WKWebView!
@@ -212,6 +213,8 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
             let mode=obj["value"] as? String
             overrideUserInterfaceStyle = mode=="dark" ? .dark : (mode=="light" ? .light : .unspecified)
             setNeedsStatusBarAppearanceUpdate()
+        case "cue":
+            UIImpactFeedbackGenerator(style:.medium).impactOccurred()
         case "notice":
             handleNotice(obj,replyHandler)
             return
@@ -289,17 +292,22 @@ extension Dashboard: UNUserNotificationCenterDelegate {
             "move":"Take a moment for a movement break.",
             "goal":"You reached your daily step goal.",
             "low":"Your GEN 20 battery is at 20% or less.",
+            "timer":"Your Stride timer is complete.",
+            "wind":"Your scheduled wind-down time has arrived.",
             "test":"Your Stride notifications are working."
         ]
         guard let key=obj["key"] as? String,let body=text[key] else{reply(nil,"Invalid reminder");return}
         let id="stride."+key, center=UNUserNotificationCenter.current()
+        if key=="timer"{timerVersion+=1}
+        let version=timerVersion
         guard obj["enabled"] as? Bool == true else{
             center.removePendingNotificationRequests(withIdentifiers:[id])
             reply(true,nil);return
         }
-        let daily=["sync","bed","move"].contains(key)
+        let daily=["sync","bed","move","wind"].contains(key)
         let minutes=obj["minutes"] as? Int ?? -1
         guard !daily || (0..<1440).contains(minutes) else{reply(nil,"Choose a reminder time.");return}
+        let fire=obj["fire"] as? Double ?? 0
         center.requestAuthorization(options:[.alert,.sound]){allowed,_ in
             guard allowed else{DispatchQueue.main.async{reply(nil,"Allow notifications in iPhone Settings.")};return}
             if obj["checkOnly"] as? Bool == true {DispatchQueue.main.async{reply(true,nil)};return}
@@ -308,6 +316,16 @@ extension Dashboard: UNUserNotificationCenterDelegate {
             var trigger:UNNotificationTrigger?
             if daily {
                 trigger=UNCalendarNotificationTrigger(dateMatching:DateComponents(hour:minutes/60,minute:minutes%60),repeats:true)
+            }
+            if key=="timer"{
+                DispatchQueue.main.async{
+                    guard self.timerVersion==version,fire>Date().timeIntervalSince1970 else{reply(false,nil);return}
+                    let once=UNTimeIntervalNotificationTrigger(timeInterval:max(1,fire-Date().timeIntervalSince1970),repeats:false)
+                    center.add(UNNotificationRequest(identifier:id,content:content,trigger:once)){error in
+                        DispatchQueue.main.async{reply(error==nil,error?.localizedDescription)}
+                    }
+                }
+                return
             }
             center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger)){error in
                 DispatchQueue.main.async{reply(error == nil,error?.localizedDescription)}

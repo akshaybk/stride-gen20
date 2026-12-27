@@ -120,6 +120,14 @@ window.addEventListener("load",async()=>{
         if(original)db.days[selected]=original;else delete db.days[selected];
         render();
       }
+      if(window.CanvasRenderingContext2D){
+        if(!window.strideTools || Object.keys(strideTools.titles).length!==20)throw Error("Tools not ready");
+        for(const tool of Object.keys(strideTools.titles)){
+          strideTools.open(tool);
+          if(!$("toolMain").children.length)throw Error("Empty tool "+tool);
+        }
+        $("toolbox").close();
+      }
       let credentialTest="mock";
       if(window.CanvasRenderingContext2D){
         if(!strideInitial.widgets)throw Error("Missing extension");
