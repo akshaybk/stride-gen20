@@ -46,13 +46,14 @@ window.nativeEvent=(name,value)=>{
     case "packet":
       try{device?.feed(Uint8Array.from(atob(value),c=>c.charCodeAt(0)))}catch(e){fail(e)}
       break;
-    case "battery": if(device){db.battery=value;render()} break;
+    case "battery": if(device){db.battery=value;render();if(value<=20)notifyOnce("low")} break;
     case "disconnected":
       if(device){device=null;reset(value);setTimeout(resumeBand,2500)}
       break;
     case "location":gpsCallback?.(value);break;
     case "gpsError":gpsFailure?.({message:value});break;
     case "active":
+      permissionState();
       finishing=false;
       resumeBand();
       refreshIfDue();
@@ -70,22 +71,14 @@ let scriptFailure;
 window.addEventListener("error",e=>{scriptFailure=e.message+" line "+e.lineno});
 window.addEventListener("load",async()=>{
   try{
-    const auto=$("reconnect"), reminder=$("reminder");
+    const auto=$("reconnect");
+    setupPersonal();
     const smart=$("smartSync");
     smart.checked=nativeStorage.getItem("stride-refresh")!=="false";
     smart.onchange=()=>nativeStorage.setItem("stride-refresh",smart.checked);
     setInterval(()=>{if(!document.hidden)refreshIfDue()},60000);
     auto.checked=nativeStorage.getItem("stride-auto")!=="false";
     auto.onchange=()=>nativeStorage.setItem("stride-auto",auto.checked);
-    reminder.checked=nativeStorage.getItem("stride-notice")==="true";
-    reminder.onchange=async()=>{
-      reminder.disabled=true;
-      try{
-        await nativeCall("notice",{enabled:reminder.checked});
-        nativeStorage.setItem("stride-notice",reminder.checked);
-      }catch(e){reminder.checked=!reminder.checked;alert(e.message)}
-      finally{reminder.disabled=false}
-    };
     $("forget").onclick=async()=>{
       if(!confirm("Forget GEN 20? Your readings will stay on this iPhone."))return;
       manualStop=true;strideInitial.known=false;
@@ -97,10 +90,132 @@ window.addEventListener("load",async()=>{
       if(scriptFailure)throw Error(scriptFailure);
       for(const page of ["train","rest","settings","trends","home"])show(page);
       if(!command(0,0,0,0).length || !$("connect").onclick)throw Error("App startup incomplete");
-      await nativeCall("smoke",{result:"PASS navigation, protocol and SQLite"});
+      if($("monthMap").querySelectorAll("button").length!==28 || $("alertChoices").children.length!==5)throw Error("Calendar or alerts missing");
+      for(const mode of ["dark","light","system"]){
+        $("appearance").value=mode;
+        $("appearance").onchange();
+        await nativeCall("appearance",{value:mode});
+        if(mode!=="system" && document.documentElement.classList.contains("dark")!==(mode==="dark"))throw Error("Theme failure");
+      }
+      await nativeCall("notice",{key:"test",enabled:false});
+      await nativeCall("smoke",{result:"PASS navigation, protocol, SQLite, calendar, appearance and notification cancellation"});
     }else resumeBand();
   }catch(e){
     if(strideInitial.smoke)await nativeCall("smoke",{result:"FAIL "+e.message});
     else console.error(e);
   }
 });
+
+const alerts=[
+  ["sync","Sync reminder","20:00"],["bed","Wind down","22:00"],
+  ["move","Movement break","15:00"],["goal","Step goal reached"],["low","Battery at 20%"]
+];
+const alertPref=k=>"stride-alert-"+k;
+async function permissionState(){
+  try{
+    const n=await nativeCall("permission");
+    $("permissionState").textContent=["Enable an alert to allow notifications.","Notifications off in iPhone settings.","Notifications allowed.","Quiet notifications.","Temporary permission."][n]||"";
+  }catch{}
+}
+async function notifyOnce(key){
+  const last=alertPref(key)+"-last";
+  if(!nativeStorage.getItem(alertPref(key)) || nativeStorage.getItem(last)===day())return;
+  const date=day();
+  nativeStorage.setItem(last,date);
+  try{await nativeCall("notice",{key,enabled:true})}
+  catch(e){nativeStorage.removeItem(last);$("alertResult").textContent=e.message}
+}
+function checkMilestones(){
+  if((totals(day())?.[0]??0)>=db.goal)notifyOnce("goal");
+}
+const appearanceQuery=window.matchMedia?.("(prefers-color-scheme: dark)");
+function paintMode(){
+  const mode=nativeStorage.getItem("stride-theme")||"system";
+  document.documentElement.classList.toggle("dark",mode==="dark"||(mode==="system"&&!!appearanceQuery?.matches));
+}
+paintMode();
+appearanceQuery?.addEventListener("change",paintMode);
+function setupPersonal(){
+  const picker=$("appearance");
+  picker.value=nativeStorage.getItem("stride-theme")||"system";
+  picker.onchange=()=>{
+    nativeStorage.setItem("stride-theme",picker.value);
+    paintMode();
+    nativeCall("appearance",{value:picker.value}).catch(console.error);
+  };
+  if(picker.value!=="system")picker.onchange();
+  $("mapMode").onchange=renderMonth;
+  permissionState();
+  if(nativeStorage.getItem("stride-notice")==="true"){
+    nativeStorage.setItem(alertPref("sync"),"20:00");
+    nativeStorage.removeItem("stride-notice");
+  }
+  for(const [key,title,defaultTime] of alerts){
+    const row=document.createElement("div"),label=document.createElement("label"),box=document.createElement("input");
+    const pref=alertPref(key),time=defaultTime?document.createElement("input"):null;
+    let saved=nativeStorage.getItem(pref);
+    row.className="alertRow";
+    box.type="checkbox";box.checked=!!saved;
+    label.append(box,title);row.append(label);
+    if(time){
+      time.type="time";time.value=saved||defaultTime;time.setAttribute("aria-label",title+" time");row.append(time);
+    }
+    const update=async()=>{
+      if(time && !box.checked)return;
+      await commit();
+    };
+    async function commit(){
+      box.disabled=true;
+      if(time)time.disabled=true;
+      try{
+        if(box.checked && time && !time.value)throw Error("Choose a time.");
+        const [h,m]=(time?.value||"00:00").split(":").map(Number);
+        await nativeCall("notice",{key,enabled:box.checked,minutes:h*60+m,checkOnly:!time});
+        saved=box.checked?(time?.value||"on"):null;
+        if(saved)nativeStorage.setItem(pref,saved);else nativeStorage.removeItem(pref);
+        $("alertResult").textContent=title+(saved?" enabled.":" disabled.");
+      }catch(e){
+        box.checked=!!saved;if(time)time.value=saved||defaultTime;
+        $("alertResult").textContent=e.message;
+      }finally{box.disabled=false;if(time)time.disabled=false;permissionState()}
+    }
+    box.onchange=commit;if(time)time.onchange=update;
+    $("alertChoices").append(row);
+  }
+  $("alertSettings").onclick=()=>nativeCall("openSettings");
+  $("testAlert").onclick=async()=>{
+    try{await nativeCall("notice",{key:"test",enabled:true});$("alertResult").textContent="Test sent."}
+    catch(e){$("alertResult").textContent=e.message}
+    permissionState();
+  };
+}
+function renderMonth(){
+  if($("home").hidden)return;
+  const sleepMode=$("mapMode").value==="sleep";
+  const goal=sleepMode?(db.sleepGoal||8)*60:db.goal;
+  const fmt=v=>sleepMode?durationText(v):v.toLocaleString()+" steps";
+  const map=$("monthMap");map.replaceChildren();
+  let count=0,hits=0,sum=0;
+  for(let i=-27;i<-20;i++){
+    const date=day(i,at(selected));
+      const head=document.createElement("small");
+      head.textContent=at(date).toLocaleDateString("en",{weekday:"short"});map.append(head);
+  }
+  for(let i=-27;i<=0;i++){
+    const date=day(i,at(selected));
+    const value=sleepMode?sleepData(date).total:totals(date)?.[0];
+    const cell=document.createElement("button");
+    const detail=label(date)+" · "+(value==null?"No readings":fmt(value));
+    cell.textContent=value==null?"–":at(date).getDate();
+    cell.setAttribute("aria-label",detail);
+    cell.dataset.level=value==null?"none":value>=goal?"hit":value>=goal/2?"half":"some";
+    if(value!=null){count++;sum+=value;if(value>=goal)hits++}
+    cell.onclick=()=>{
+      for(const b of map.querySelectorAll("button"))b.removeAttribute("aria-pressed");
+      cell.setAttribute("aria-pressed","true");$("mapDetail").textContent=detail;
+    };
+    map.append(cell);
+    if(!i)cell.onclick();
+  }
+  $("mapSummary").textContent=count?hits+" goals in "+count+" recorded days · Avg "+fmt(Math.round(sum/count)):"Sync or import readings to fill this calendar.";
+}

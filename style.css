@@ -1153,3 +1153,39 @@ summary {
 #sleepDetails b{display:block;font-size:1.34rem;font-variant-numeric:tabular-nums}
 #install input[type=checkbox]{width:20px;height:20px;accent-color:#194737;vertical-align:middle}
 @media(prefers-reduced-motion:no-preference){.recovery b{animation:riseValue .35s ease-out}@keyframes riseValue{from{opacity:0;transform:translateY(5px)}}}
+
+#personal h2{margin:24px 0 4px}
+.alertRow{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:58px;border-bottom:1px solid #8ba79b44}
+.alertRow label{justify-content:flex-start;margin:0;flex:1;font-size:15px}
+.alertRow input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:#358b64}
+.alertRow input[type=time]{min-width:0;width:114px;padding:8px}
+#personal select,#mapMode{width:auto;max-width:56%}
+#monthMap{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center}
+#monthMap small{font-size:11px}
+#monthMap button{border-radius:11px;padding:0;min-height:36px;font-size:14px;font-weight:600;color:#143b31;background:#e4efe7}
+#monthMap [data-level=none]{background:transparent;border:1px dashed #85988977;color:inherit}
+#monthMap [data-level=half]{background:#85ceae}
+#monthMap [data-level=hit]{background:#c7f477}
+#monthMap [aria-pressed=true]{outline:2px solid #3baf88;outline-offset:1px}
+#mapDetail{font-weight:650;color:inherit}
+html.dark{color-scheme:dark;background:#091614;--paper:#091614;--forest:#346950}
+.dark body{background:radial-gradient(ellipse at top left,#17352e,transparent 450px),var(--paper);color:#ebfaf2}
+.dark article:not(.hero,.night,.tracker,.recovery,#vaultPanel),.dark nav{background:#142824;border-color:#304640;box-shadow:0 8px 22px #020b0a33}
+.dark nav{background:#172e28f5}
+.dark nav button,.dark :is(#status,#strip button:not(.picked),p,small,footer,details,.axis,#metrics,#best,#sessionStatus){color:#b5cdc4}
+.dark nav .on,.dark #strip button:not(.picked) b,.dark #weekly b{color:#f5fff7}
+.dark :is(input,select,textarea){color:#f0fff5;background:#0d1e1b;border-color:#426257}
+.dark :is(.setting,.row,#metrics details,#trips details){border-color:#365049}
+.dark :is(.quick button,.light,.empty,#weekly div,#autoNotice:not(:empty)){background:#23443a;color:#cdf4df;border-color:#416457}
+.dark #sleepProgress,.dark #weekly div:nth-child(3){background:#302e50;color:#dedcff}
+.dark #weekly div:nth-child(4){background:#45352b;color:#ffdab4}
+.dark .bars i.top{background:#c4ed8d}
+.dark .bars i.missing{background:#394c46}
+.dark a{color:#bef98f}
+.dark #personal input[type=checkbox],.dark #install input[type=checkbox]{accent-color:#b9ee83}
+.dark #monthMap [data-level=some]{background:#30574a;color:#ddf9eb}
+@media(prefers-reduced-motion:no-preference){
+ body,article,nav{transition:background-color .25s ease,color .25s ease}
+ #monthMap button{transition:transform .18s ease}
+ #monthMap button:active{transform:scale(.89)}
+}

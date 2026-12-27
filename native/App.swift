@@ -32,7 +32,8 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
 
     override func viewDidLoad(){
         super.viewDidLoad()
-        view.backgroundColor=UIColor(red:0.96,green:0.97,blue:0.93,alpha:1)
+        UNUserNotificationCenter.current().delegate=self
+        view.backgroundColor=UIColor.systemBackground
         do {store=try Store()} catch {fatalScreen(error.localizedDescription);return}
         let config=WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"stride")
@@ -126,21 +127,20 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
                 sheet.completionWithItemsHandler={_,_,_,_ in try? FileManager.default.removeItem(at:url)}
                 present(sheet,animated:true)
             }catch{replyHandler(nil,"Export failed");return}
+        case "appearance":
+            let mode=obj["value"] as? String
+            overrideUserInterfaceStyle = mode=="dark" ? .dark : (mode=="light" ? .light : .unspecified)
+            setNeedsStatusBarAppearanceUpdate()
         case "notice":
-            let center=UNUserNotificationCenter.current()
-            let enabled=obj["enabled"] as? Bool == true
-            center.removePendingNotificationRequests(withIdentifiers:["stride.sync"])
-            if enabled {
-                center.requestAuthorization(options:[.alert,.sound]){allowed,_ in
-                    guard allowed else{DispatchQueue.main.async{replyHandler(nil,"Allow notifications for Stride in Settings.")};return}
-                    let content=UNMutableNotificationContent();content.title="Stride";content.body="Ready to sync your GEN 20?";content.sound = .default
-                    let trigger=UNCalendarNotificationTrigger(dateMatching:DateComponents(hour:20,minute:0),repeats:true)
-                    center.add(UNNotificationRequest(identifier:"stride.sync",content:content,trigger:trigger)){error in
-                        DispatchQueue.main.async{replyHandler(error == nil,error?.localizedDescription)}
-                    }
-                }
-                return
+            handleNotice(obj,replyHandler)
+            return
+        case "permission":
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                DispatchQueue.main.async { replyHandler(settings.authorizationStatus.rawValue,nil) }
             }
+            return
+        case "openSettings":
+            if let url=URL(string:UIApplication.openSettingsURLString){UIApplication.shared.open(url)}
         case "endTask":endTask()
         case "smoke":
             if smoke {
@@ -194,5 +194,43 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
         alert.addTextField{$0.text=defaultText}
         alert.addAction(UIAlertAction(title:"Cancel",style:.cancel){_ in completionHandler(nil)})
         alert.addAction(UIAlertAction(title:"Save",style:.default){[weak alert] _ in completionHandler(alert?.textFields?.first?.text)});present(alert,animated:true)
+    }
+}
+
+extension Dashboard: UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions)->Void){
+        completionHandler([.banner,.list,.sound])
+    }
+    func handleNotice(_ obj:[String:Any],_ reply:@escaping Reply){
+        let text=[
+            "sync":"Ready to sync your GEN 20?",
+            "bed":"Time to wind down. Wear your GEN 20 for tonight’s sleep.",
+            "move":"Take a moment for a movement break.",
+            "goal":"You reached your daily step goal.",
+            "low":"Your GEN 20 battery is at 20% or less.",
+            "test":"Your Stride notifications are working."
+        ]
+        guard let key=obj["key"] as? String,let body=text[key] else{reply(nil,"Invalid reminder");return}
+        let id="stride."+key, center=UNUserNotificationCenter.current()
+        guard obj["enabled"] as? Bool == true else{
+            center.removePendingNotificationRequests(withIdentifiers:[id])
+            reply(true,nil);return
+        }
+        let daily=["sync","bed","move"].contains(key)
+        let minutes=obj["minutes"] as? Int ?? -1
+        guard !daily || (0..<1440).contains(minutes) else{reply(nil,"Choose a reminder time.");return}
+        center.requestAuthorization(options:[.alert,.sound]){allowed,_ in
+            guard allowed else{DispatchQueue.main.async{reply(nil,"Allow notifications in iPhone Settings.")};return}
+            if obj["checkOnly"] as? Bool == true {DispatchQueue.main.async{reply(true,nil)};return}
+            let content=UNMutableNotificationContent()
+            content.title="Stride";content.body=body;content.sound = .default
+            var trigger:UNNotificationTrigger?
+            if daily {
+                trigger=UNCalendarNotificationTrigger(dateMatching:DateComponents(hour:minutes/60,minute:minutes%60),repeats:true)
+            }
+            center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger)){error in
+                DispatchQueue.main.async{reply(error == nil,error?.localizedDescription)}
+            }
+        }
     }
 }

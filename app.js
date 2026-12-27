@@ -233,6 +233,7 @@ function render() {
       : "Sync options";
   renderTraining();
   scheduleStatus();
+  renderMonth();
   renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
   $("measure").hidden = !window.strideInitial;
@@ -603,6 +604,7 @@ async function receive(f, token) {
     busy = false;
     clearTimeout(timeout);
     db.last = Date.now();
+    checkMilestones();
     const days = [...receivedDates].sort();
     db.report =
       (seen.size

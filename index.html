@@ -24,6 +24,8 @@
 </div></div>
 <button class="moon" id="nightLink"><span>☾ &nbsp; Sleep analysis</span><b id="preview"></b></button>
 <article><div class="line"><h2>Daily readings</h2><button class="light" id="oxygenBtn" hidden>Check SpO₂</button></div><div id="metrics"></div><small>Band estimates for fitness only. No medical interpretation.</small></article>
+<article id="monthCard"><div class="line"><h2>Four weeks</h2><select id="mapMode" aria-label="Calendar metric"><option value="steps">Steps</option><option value="sleep">Sleep</option></select></div>
+<p id="mapSummary"></p><div id="monthMap"></div><p id="mapDetail" role="status"></p><small>Ends on the selected date. Bright tiles reached your current goal. Dashes mean no data.</small></article>
 <article id="patterns"><h2>Weekly rhythm</h2><div id="weekly"></div></article><article class="note"><div class="line"><h2>Daily journal</h2><button id="saveNote" class="light">Save note</button></div><textarea id="note" rows="2" maxlength="500" placeholder="How did you feel today?"></textarea></article>
 </section>
 <section id="rest" hidden><div class="line"><h1>Sleep</h1><input type="date" id="nightDate" aria-label="Sleep date"></div>
@@ -50,7 +52,11 @@
 </section>
 <section id="trends" hidden><div class="line"><h1>History</h1><button id="pull">Sync history</button></div>
 <article><h2>Saved readings</h2><p id="coverage"></p><p>Wrong date? Use My band → Set band time. To correct a saved pulse, open its day and expand Heart rate under Daily readings.</p><details><summary>Import from Podsfine or Stride</summary><p>In Podsfine, look for a health export under Privacy. In Files, tap the ZIP to unpack it. Select the extracted health JSON files below, or a Stride backup. Recognized readings merge locally. For duplicate step totals, the higher count wins.</p><input id="import" type="file" multiple><p id="importResult" role="status"></p></details></article><article><div class="line"><select id="metric" aria-label="Trend metric"><option value="steps">Steps</option><option value="distance">Distance</option><option value="energy">Energy</option><option value="pulse">Heart rate</option><option value="oxygen">SpO₂</option><option value="hrv">HRV</option><option value="stress">Stress</option><option value="temperature">Temperature</option><option value="sleep">Sleep</option></select><select id="range"><option value="7">7 days</option><option value="30">30 days</option></select></div><div id="week"></div><div id="summary"></div><div id="best"></div></article><article><h2>Daily readings</h2><p>Choose a day to open its overview.</p><input id="jump" type="date" aria-label="Open a date"><div id="history"></div></article></section>
-<section id="settings" hidden><h1>My band</h1><article><div class="line"><h2>GEN 20</h2><button id="sync" class="light">Sync history</button></div><p id="info"></p><p id="last"></p><p id="features"></p><button id="todaySync" class="light">Refresh today</button></article>
+<section id="settings" hidden><h1>My band</h1>
+<article id="personal"><label>Appearance<select id="appearance"><option value="system">Use iPhone setting</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+<h2>Notifications</h2><small id="permissionState"></small><div id="alertChoices"></div>
+<p id="alertResult" role="status"></p><div class="line"><button id="testAlert">Send test</button><button class="light" id="alertSettings">iPhone settings</button></div>
+<p><small>Daily reminders run on this iPhone. Goal and battery alerts require new band data and appear at most once per day.</small></p></article><article><div class="line"><h2>GEN 20</h2><button id="sync" class="light">Sync history</button></div><p id="info"></p><p id="last"></p><p id="features"></p><button id="todaySync" class="light">Refresh today</button></article>
 <article class="vaultPanel" id="vaultPanel"><div class="line"><h2>☁ &nbsp; Encrypted backup</h2><span id="vaultBadge"></span></div>
 <p id="vaultLast"></p><p id="cloudStatus" role="status"></p>
 <div id="vaultForm"><details><summary>Set up GitHub access</summary>
@@ -85,11 +91,11 @@
 <article><h2>Band clock</h2><p id="clockStatus" role="status">Use your phone’s local date and time for new band readings. Previously saved times stay unchanged.</p><button id="setClock">Set band time</button></article>
 <article id="install"><h2>On this iPhone</h2>
 <p><label><input type="checkbox" id="reconnect"> Reconnect when Stride opens</label></p>
-<p><label><input type="checkbox" id="reminder"> Daily sync reminder at 8 PM</label></p>
+
 <p><label><input type="checkbox" id="smartSync"> Automatic sync</label></p><small>Refreshes every 15 minutes while active, tries to finish when locked and catches up on return. iOS can pause background work.</small><p id="syncStamp"></p>
 <button id="forget" class="light">Forget GEN 20</button>
 <button id="bringData" class="light">Import history</button></article>
 <article><h2>Preferences</h2><label>Daily step goal<input type="number" id="target" min="100" max="100000" step="100"></label><label>Distance<select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label><button id="save">Save preferences</button></article>
 <article><h2>Your data</h2><p>Local backups and CSV downloads are unencrypted. GPS coordinates are separate and excluded from backups. Export GPX files in Train before clearing storage. Clearing site data removes local copies only. Export before changing browsers. Backups include journal entries and health data. Keep them private.</p><button id="backup">Backup</button> <button id="export">Export CSV</button> <button id="erase" class="light">Clear local data</button></article></section>
 <details><summary>Connection help &amp; accuracy</summary><p>Allow Bluetooth for Stride in iPhone Settings. Disconnect other apps from GEN 20 first. Keep this page in the foreground during sync. If scanning fails, check Bluetooth permissions and wake the band.</p><p>A dash means no reading. Activity may be partial. Live readings use phone time. Synced history follows the band clock. Heart rate is for fitness use only. Stop measurement before leaving. The band may send no saved history even after a successful sync.</p></details>
-<footer>Stride iOS 1.1 · Local data · Optional encrypted backup</footer></main><script src="bridge.js"></script><script src="protocol.js"></script><script src="insights.js"></script><script src="vault.js"></script><script src="monitor.js"></script><script src="workout.js"></script><script src="app.js"></script></body></html>
+<footer>Stride iOS 1.2 · Local data · Optional encrypted backup</footer></main><script src="bridge.js"></script><script src="protocol.js"></script><script src="insights.js"></script><script src="vault.js"></script><script src="monitor.js"></script><script src="workout.js"></script><script src="app.js"></script></body></html>
