@@ -18,7 +18,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Stride-iOS
-          path: build/Stride.ipa
+          path: build/*.ipa
           if-no-files-found: error
       - name: Simulator launch and integration checks
         run: bash native/smoke.sh

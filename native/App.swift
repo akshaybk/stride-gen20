@@ -6,6 +6,10 @@ import UserNotifications
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
+    func application(_ application:UIApplication,open url:URL,options:[UIApplication.OpenURLOptionsKey:Any]=[:])->Bool{
+        guard url.scheme=="stridegen20",let tab=url.host,["train","rest","trends","settings","home"].contains(tab),let page=window?.rootViewController as? Dashboard else{return false}
+        page.navigate(tab);return true
+    }
     func application(_ application:UIApplication,didFinishLaunchingWithOptions options:[UIApplication.LaunchOptionsKey:Any]?=nil)->Bool{
         let w=UIWindow(frame:UIScreen.main.bounds)
         w.rootViewController=Dashboard()
@@ -15,6 +19,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, CLLocationManagerDelegate {
+    private var destination:String?
+    private var pageReady=false
+    func navigate(_ tab:String){
+        if pageReady {emit("navigate",tab)} else {destination=tab}
+    }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
+        pageReady=true
+        if let tab=destination {destination=nil;navigate(tab)}
+    }
     private let radio=Band()
     private var store:Store!
     private var web:WKWebView!
@@ -116,8 +129,19 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
     }
     private func loadUI(){
         do{
-            let snapshot=try store.read()
-            let boot=try JSONSerialization.data(withJSONObject:["data":snapshot,"known":radio.known,"smoke":smoke])
+            pageReady=false
+            var snapshot=try store.read()
+            let key=VaultKeychain.name
+            let stored=VaultKeychain.read()
+            var protected=false
+            if let legacy=snapshot[key] {
+                protected=stored==legacy || VaultKeychain.put(legacy)
+            }else if let stored {
+                snapshot[key]=stored
+                protected=true
+            }
+            let widgets=Bundle.main.builtInPlugInsURL.map{FileManager.default.fileExists(atPath:$0.appendingPathComponent("StrideWidgets.appex").path)} ?? false
+            let boot=try JSONSerialization.data(withJSONObject:["data":snapshot,"known":radio.known,"smoke":smoke,"keychain":protected,"widgets":widgets])
             let controller=web.configuration.userContentController
             controller.removeAllUserScripts()
             controller.addUserScript(WKUserScript(source:"window.strideInitial=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('"+boot.base64EncodedString()+"'),c=>c.charCodeAt(0))));",injectionTime:.atDocumentStart,forMainFrameOnly:true))
@@ -148,9 +172,18 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
         case "write":
             guard let str=obj["bytes"] as? String,let bytes=Data(base64Encoded:str) else{replyHandler(nil,"Invalid data");return}
             radio.write(bytes,reply:replyHandler);return
+        case "live":
+            if #available(iOS 16.2,*),let action=obj["action"] as? String,let title=obj["title"] as? String,["Walk","Run","Cycle"].contains(title){
+                SessionDisplay.change(action,elapsed:max(0,obj["elapsed"] as? Int ?? 0),title:title)
+            }
         case "put":
             guard let k=obj["key"] as? String else{replyHandler(nil,"Missing key");return}
-            do{try store.put(k,obj["value"] as? String)}catch{replyHandler(nil,"Storage write failed");return}
+            let value=obj["value"] as? String
+            if k==VaultKeychain.name && value==nil && !VaultKeychain.put(nil){
+                replyHandler(nil,"Unlock this iPhone and retry removing the saved token.");return
+            }
+            do{try store.put(k,value)}catch{replyHandler(nil,"Storage write failed");return}
+            if k==VaultKeychain.name,let value {replyHandler(VaultKeychain.put(value),nil);return}
         case "gps":
             if obj["enabled"] as? Bool == true {
                 tracking=true

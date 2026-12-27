@@ -40,5 +40,17 @@ if [[ "$sdk" = iphoneos ]]; then
   codesign --remove-signature "$out/Stride" 2>/dev/null || true
   (cd build && zip -qr Stride.ipa Payload && unzip -tq Stride.ipa && shasum -a 256 Stride.ipa)
 else
+  :
+fi
+ext="$out/PlugIns/StrideWidgets.appex"
+mkdir -p "$ext"
+cp native/widget/Info.plist "$ext/"
+plutil -replace CFBundleVersion -string "${GITHUB_RUN_NUMBER:-1}" "$ext/Info.plist"
+xcrun --sdk "$sdk" swiftc -swift-version 5 -parse-as-library -application-extension -target "${target/16.0/16.2}" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" -O native/StrideSession.swift native/widget/Widgets.swift -o "$ext/StrideWidgets" -Xlinker -rpath -Xlinker @executable_path/../../Frameworks
+if [[ "$sdk" = iphoneos ]]; then
+  codesign --remove-signature "$ext/StrideWidgets" 2>/dev/null || true
+  (cd build && zip -qr Stride-Widgets.ipa Payload && unzip -tq Stride-Widgets.ipa)
+else
+  codesign -s - --force "$ext"
   codesign -s - --force "$out"
 fi

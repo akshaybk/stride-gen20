@@ -8,12 +8,14 @@
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>CFBundleShortVersionString</key><string>1.4.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
 <key>MinimumOSVersion</key><string>16.0</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UIDeviceFamily</key><array><integer>1</integer></array>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>NSSupportsLiveActivities</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>stridegen20</string></array></dict></array>
 <key>UILaunchScreen</key><dict/>
 
 <key>NSBluetoothAlwaysUsageDescription</key><string>Stride connects to your GEN 20 to sync activity, sleep and heart rate, and manage band settings.</string>
