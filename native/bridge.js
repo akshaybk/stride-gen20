@@ -98,6 +98,15 @@ window.addEventListener("load",async()=>{
         if(mode!=="system" && document.documentElement.classList.contains("dark")!==(mode==="dark"))throw Error("Theme failure");
       }
       await nativeCall("notice",{key:"test",enabled:false});
+      if($("snap").children.length!==3 || $("weekChart").children.length!==7)throw Error("Dashboard missing");
+      if(window.CanvasRenderingContext2D){
+        const original=db.days[selected];
+        db.days[selected]={rows:{},total:[8123,5000,1000]};
+        render();
+        await shareActivity();
+        if(original)db.days[selected]=original;else delete db.days[selected];
+        render();
+      }
       await nativeCall("smoke",{result:"PASS navigation, protocol, SQLite, calendar, appearance and notification cancellation"});
     }else resumeBand();
   }catch(e){

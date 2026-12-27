@@ -234,6 +234,7 @@ function render() {
   renderTraining();
   scheduleStatus();
   renderMonth();
+  renderStudio();
   renderGoals();
   $("setClock").disabled = !ready || busy || !!measuring;
   $("measure").hidden = !window.strideInitial;
@@ -285,6 +286,8 @@ $("erase").onclick = () => {
     nativeStorage.removeItem("stride-vault-last");
     clearRoutes();
     db = empty();
+    nativeStorage.removeItem("stride-pins");
+    $("findNote").value="";$("matches").replaceChildren();
     nativeStorage.removeItem("stride-v1");
     choose(day());
     statusMsg("Local records cleared.");
@@ -682,6 +685,7 @@ window.addEventListener("pagehide", () => {
   if (measuring) write(command(6, measuring, 0)).catch(() => {});
   if (device) reset("Disconnected.");
 });
+setupStudio();
 setupTraining();
 setupInsights();
 setupMonitoring();
@@ -692,3 +696,135 @@ statusMsg(
     ? "Connect your band to sync readings."
     : "Use Sync options to bring in readings from Bluefy.",
 );
+
+function setupStudio(){
+  const names=["Steps","Sleep","Pulse","Distance","Energy","SpO₂","HRV"];
+  names.forEach((name,i)=>{
+    const b=document.createElement("button");
+    b.textContent=name;
+    b.onclick=()=>{
+      const pins=readPins();
+      if(!pins.includes(i)&&pins.length>=3){$("pinStatus").textContent="Unpin a reading to add another.";return}
+      if(pins.includes(i)&&pins.length===1){$("pinStatus").textContent="Keep at least one reading.";return}
+      nativeStorage.setItem("stride-pins",JSON.stringify(pins.includes(i)?pins.filter(n=>n!==i):pins.concat(i)));
+      $("pinStatus").textContent="Saved on this iPhone.";
+      renderStudio();
+    };
+    $("pinChoices").append(b);
+  });
+  for(const tag of ["Walk","Training","Travel","Rest","LateNight"]){
+    const b=document.createElement("button");
+    b.textContent="#"+tag;
+    b.onclick=()=>{
+      const note=$("note"),words=note.value.split(/\s+/);
+      const next=words.includes(b.textContent)?note.value.replace(new RegExp("(^|\\s)"+b.textContent+"(?=\\s|$)"),"").trim():(note.value+" "+b.textContent).trim();
+      if(next.length<=500)note.value=next;
+      note.focus();
+    };
+    $("tags").append(b);
+  }
+  $("note").maxLength=500;
+  $("findNote").oninput=()=>searchJournal();
+  $("journalSearch").ontoggle=()=>searchJournal();
+  $("moreNotes").onclick=()=>searchJournal($("matches").children.length+10);
+  $("shareWeek").onclick=()=>shareActivity().catch(e=>alert(e.message));
+}
+function readPins(){return JSON.parse(nativeStorage.getItem("stride-pins")||"[1,2,3]")}
+function searchJournal(limit=10){
+  const query=$("findNote").value.trim().toLowerCase();
+  const dates=Object.keys(db.days).filter(d=>db.days[d].note?.toLowerCase().includes(query)).sort().reverse();
+  const list=$("matches");list.replaceChildren();
+  for(const date of dates.slice(0,limit)){
+    const b=document.createElement("button");
+    b.textContent=date+" · "+db.days[date].note;
+    b.onclick=()=>{choose(date);$("note").closest("article").scrollIntoView({block:"center"})};
+    list.append(b);
+  }
+  if(!dates.length)list.textContent="No matching entries.";
+  $("moreNotes").hidden=dates.length<=limit;
+}
+function weekReview(offset=0){
+  const dates=Array.from({length:7},(_,i)=>day(i-6+offset,at(selected)));
+  const steps=dates.map(d=>totals(d)?.[0]??null);
+  const samples=steps.filter(n=>n!=null);
+  const sleep=dates.map(d=>sleepData(d).total).filter(Boolean);
+  const total=samples.reduce((a,b)=>a+b,0);
+  return {dates,steps,count:samples.length,total,average:mean(samples),hits:samples.filter(n=>n>=db.goal).length,nights:sleep.length,rest:mean(sleep)};
+}
+function renderStudio(){
+  if(!$("trends").hidden && $("journalSearch").open)searchJournal();
+  if($("home").hidden)return;
+  const a=totals(selected),s=sleepData(selected),pins=readPins();
+  const last=k=>records(selected,k).at(-1)?.values[0];
+  const values=[a?.[0].toLocaleString(),s.total?durationText(s.total):null,last("pulse"),a?(a[1]/(db.units==="km"?1000:1609.344)).toFixed(1):null,a?Math.round(a[2]/1000):null,last("oxygen"),last("hrv")];
+  const units=["steps","asleep","bpm",db.units,"kcal","%","ms"];
+  const options=Array.from($("pinChoices").children);
+  options.forEach((b,i)=>b.setAttribute("aria-pressed",String(pins.includes(i))));
+  const stamp=JSON.stringify([selected,pins,values]);
+  const refreshPins=$("snap").dataset.stamp!==stamp;
+  $("snap").dataset.stamp=stamp;
+  if(refreshPins)$("snap").replaceChildren();
+  if(refreshPins)for(const i of pins){
+    const b=document.createElement("button"),v=document.createElement("b"),u=document.createElement("span");
+    b.className="pin pin"+i;v.textContent=values[i]??"—";u.textContent=values[i]==null?"No data":units[i];
+    b.append(options[i].textContent,v,u);
+    b.onclick=()=>{
+      if(i===1){show("rest");$("rest").scrollIntoView();return}
+      const target=i===2?"hr":i>4?"metrics":"steps";
+      $(target).closest("article").scrollIntoView({block:"center"});
+    };
+    $("snap").append(b);
+  }
+  $("remaining").textContent=a?(a[0]>=db.goal?"Goal reached · "+(a[0]-db.goal).toLocaleString()+" extra steps":(db.goal-a[0]).toLocaleString()+" steps to goal"):"Sync your band to see progress";
+  const w=weekReview(),prev=weekReview(-7);
+  const weekStamp=JSON.stringify([w,prev,db.goal]);
+  if($("weekChart").dataset.stamp===weekStamp)return;
+  $("weekChart").dataset.stamp=weekStamp;
+  $("reportDates").textContent=label(w.dates[0])+" – "+label(selected);
+  $("shareWeek").disabled=!w.count;
+  $("weekChart").replaceChildren();
+  const max=Math.max(db.goal,...w.steps);
+  w.dates.forEach((d,i)=>{
+    const b=document.createElement("button"),v=document.createElement("i"),n=w.steps[i];
+    v.style.height=(n==null?2:Math.max(4,n/max*66))+"px";
+    v.className=n==null?"gap":n>=db.goal?"hit":"";
+    b.append(v,at(d).toLocaleDateString("en",{weekday:"short"}));
+    b.setAttribute("aria-label",label(d)+" · "+(n==null?"No data":n+" steps"));
+    b.onclick=()=>{choose(d);$("dayTitle").scrollIntoView()};
+    $("weekChart").append(b);
+  });
+  $("weekStats").replaceChildren();
+  for(const [key,val] of [["Total steps",w.count?w.total.toLocaleString():"—"],["Goals met",w.count?w.hits+" / "+w.count:"—"],["Mean sleep",w.nights?durationText(Math.round(w.rest)):"—"]]){
+    const cell=document.createElement("div"),strong=document.createElement("b");
+    strong.textContent=val;cell.append(strong,key);$("weekStats").append(cell);
+  }
+  const change=(a,b,unit)=>{const diff=Math.round(a-b);return (diff>0?"+":"")+diff.toLocaleString()+" "+unit};
+  const delta=[];
+  if(Math.min(w.count,prev.count)>=3)delta.push(change(w.average,prev.average,"steps/day"));
+  if(Math.min(w.nights,prev.nights)>=3)delta.push(change(w.rest,prev.rest,"min/night"));
+  $("weekDelta").textContent=delta.length?delta.join(" · "):"Record at least three days in each week to compare averages.";
+}
+async function shareActivity(){
+  const w=weekReview();
+  if(!w.count)return;
+  const canvas=document.createElement("canvas");
+  canvas.width=1080;canvas.height=1350;
+  const c=canvas.getContext("2d"),lime="#d1fa77",pale="#b0cdc0";
+  const bg=c.createLinearGradient(0,0,1080,1350);
+  bg.addColorStop(0,"#205646");bg.addColorStop(1,"#071d1a");c.fillStyle=bg;c.fillRect(0,0,1080,1350);
+  function textAt(str,x,y,size,color="#fff"){
+    c.font="bold "+size+"px -apple-system, sans-serif";c.fillStyle=color;c.fillText(str,x,y,910);
+  }
+  textAt("Stride",80,138,76,lime);textAt("WEEK IN REVIEW",80,260,36,pale);
+  textAt($("reportDates").textContent,80,350,66);
+  textAt(w.total.toLocaleString(),75,550,158,lime);textAt("steps across "+w.count+" recorded days",80,622,44);
+  const max=Math.max(db.goal,...w.steps);
+  w.steps.forEach((n,i)=>{
+    const height=n==null?4:Math.max(10,n/max*338),x=86+i*132;
+    c.fillStyle=n==null?"#56766a":n>=db.goal?lime:"#73c7ad";
+    c.fillRect(x,1040-height,88,height);
+    textAt(at(w.dates[i]).toLocaleDateString("en",{weekday:"short"}),x,1098,32,pale);
+  });
+  textAt("Daily goal reached on "+w.hits+" of "+w.count+" recorded days",80,1250,37);
+  await nativeCall("card",{png:canvas.toDataURL("image/png").split(",")[1]});
+}

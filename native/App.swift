@@ -47,7 +47,46 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
         location.delegate=self
         NotificationCenter.default.addObserver(self,selector:#selector(foreground),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(suspend),name:UIApplication.didEnterBackgroundNotification,object:nil)
+        showWelcome()
         loadUI()
+    }
+    private func showWelcome(){
+        let cover=UIView(frame:view.bounds)
+        cover.autoresizingMask=[.flexibleWidth,.flexibleHeight]
+        cover.backgroundColor=UIColor(red:0.043,green:0.168,blue:0.145,alpha:1)
+        let lime=UIColor(red:0.82,green:0.98,blue:0.47,alpha:1)
+        let title=UILabel(), credit=UILabel(), mark=UIView()
+        title.text="Stride"
+        title.font = .systemFont(ofSize:48,weight:.heavy)
+        title.textColor = .white
+        credit.text="Developed by Akshay B K"
+        credit.font = .systemFont(ofSize:15,weight:.medium)
+        credit.textColor=lime
+        mark.widthAnchor.constraint(equalToConstant:104).isActive=true
+        mark.heightAnchor.constraint(equalToConstant:104).isActive=true
+        mark.layer.cornerRadius=32
+        mark.backgroundColor=lime.withAlphaComponent(0.09)
+        let path=UIBezierPath()
+        path.move(to:CGPoint(x:15,y:54))
+        for (x,y) in [(34,54),(46,23),(59,81),(70,48),(89,48)]{
+            path.addLine(to:CGPoint(x:CGFloat(x),y:CGFloat(y)))
+        }
+        let line=CAShapeLayer()
+        line.path=path.cgPath;line.strokeColor=lime.cgColor;line.fillColor=nil
+        line.lineWidth=7;line.lineCap = .round;line.lineJoin = .round
+        mark.layer.addSublayer(line)
+        let stack=UIStackView(arrangedSubviews:[mark,title])
+        stack.axis = .vertical;stack.alignment = .center;stack.spacing=12
+        for v in [stack,credit] {v.translatesAutoresizingMaskIntoConstraints=false;cover.addSubview(v)}
+        NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo:cover.centerXAnchor),stack.centerYAnchor.constraint(equalTo:cover.centerYAnchor),credit.centerXAnchor.constraint(equalTo:cover.centerXAnchor),credit.bottomAnchor.constraint(equalTo:cover.safeAreaLayoutGuide.bottomAnchor,constant:-34)])
+        view.addSubview(cover)
+        let reduced=UIAccessibility.isReduceMotionEnabled
+        if !reduced {
+            let draw=CABasicAnimation(keyPath:"strokeEnd")
+            draw.fromValue=0;draw.toValue=1;draw.duration=0.62
+            line.add(draw,forKey:"draw")
+        }
+        UIView.animate(withDuration:reduced ? 0 : 0.27,delay:reduced ? 0.35 : 0.94,options:[.curveEaseIn],animations:{cover.alpha=0},completion:{_ in cover.removeFromSuperview()})
     }
     @objc private func foreground(){
         endTask()
@@ -118,6 +157,15 @@ final class Dashboard: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
                 if location.authorizationStatus == .notDetermined{location.requestWhenInUseAuthorization()}
                 else{locationManagerDidChangeAuthorization(location)}
             }else{stopGPS()}
+        case "card":
+            guard let data=obj["png"] as? String,data.count<8000000,
+                  let bytes=Data(base64Encoded:data),let image=UIImage(data:bytes),
+                  image.size.width==1080,image.size.height==1350 else{replyHandler(nil,"Invalid activity card");return}
+            if !smoke {
+                let sheet=UIActivityViewController(activityItems:[image],applicationActivities:nil)
+                sheet.popoverPresentationController?.sourceView=view
+                present(sheet,animated:true)
+            }
         case "share":
             guard let name=obj["name"] as? String,name.hasPrefix("stride-"),!name.contains("/"),["csv","json","gpx"].contains((name as NSString).pathExtension),let text=obj["text"] as? String else{replyHandler(nil,"Invalid export");return}
             do{
